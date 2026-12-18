@@ -1,0 +1,23 @@
+# Local workspaces and private state
+.coco/
+.env
+.env.*
+!.env.example
+/employees/
+/quiet/
+/tavern/
+/reviews/
+/projects/
+/company.json*
+/tavern.json*
+/company.lock
+
+# Local build and editor output
+bin/
+obj/
+node_modules/
+.vs/
+*.user
+*.tmp
+*.log
+Thumbs.db
