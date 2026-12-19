@@ -4,9 +4,12 @@
     using System.IO;
     using System.Collections.Generic;
 
-    internal sealed partial class Dashboard : IDisposable {
+    internal sealed partial class Dashboard : IDisposable, IConsoleView {
+        public int Revision {get{return c.Revision;}}
         readonly Company c;
-        readonly string[] pages={"","办公室","员工","任务","审批","聊天","邮箱","设置","工具","酒馆"};
+        public readonly ToolPanel Tools;
+        public Action Review;
+        readonly string[] pages={"",L.T("办公室"),L.T("员工"),L.T("任务"),L.T("审批"),L.T("聊天"),L.T("邮箱"),L.T("设置"),L.T("工具"),L.T("酒馆")};
         int page=1,frame,top,end,width,height;
         Board b;
         Office album;
@@ -18,24 +21,26 @@
         bool error,halted;
         DateTime clearAt;
         public bool Done {get;private set;}
-        bool Modal {get{return form!=null || question!="" || document!="" || browser!=null;}}
-        public bool Animated {get{return sound.Active || album!=null || !Modal && (page<=2 || page==8 && scan!=null || page==9 || c.Busy);}}
+        bool Modal {get{return menu!=null || form!=null || question!="" || document!="" || browser!=null;}}
+        public bool Animated {get{return sound.Active || album!=null || models!=null && models.Loading!=null || !Modal && (page<=2 || page==8 && Tools.Busy || page==9 || c.Busy);}}
         public int TickDelay {get{return sound.Pending?35:200;}}
         public Dashboard(Company company,IAudio output=null){
-            c=company;posted=c.Data.Posts.Count;sound=new Speech(c.Root,output??new WaveOutput());
+            c=company;Tools=new ToolPanel(c.Root);posted=c.Data.Posts.Count;sound=new Speech(c.Root,output??new WaveOutput());
             if(c.Space!=null && c.Space.Created)
-                Toast("项目已创建    7 填写项目要求    "+(c.Staff.Any()?"S 拆解项目    N 派工":"H 招聘第一位员工"));
+                Toast(L.T("项目已创建    7 填写项目要求    ")+(c.Staff.Any()?L.T("S 拆解项目    N 派工"):L.T("H 招聘第一位员工")));
         }
-        public void Dispose(){sound.Dispose();if(tavern!=null)tavern.Dispose();StopScan();}
+        public void Dispose(){CloseModels();sound.Dispose();if(tavern!=null)tavern.Dispose();Tools.Dispose();}
         public bool Tick(){
-            bool dirty=FinishScan();
+            bool dirty=Tools.FinishScan();
+            if(dirty && page!=8 && !Modal && writing==null && Tools.Updates)Toast(L.T("8 查看更新   ")+Tools.Summary);
+            dirty=FinishModels() || dirty;
             if(notice!="" && DateTime.UtcNow>=clearAt){notice="";dirty=true;}
             if(!Modal && page==9){
                 try{dirty=RoleTick() || dirty;}
-                catch(Exception ex){Info("酒馆回合未保存",ex.Message);}
-            }else if(!Modal && !halted){
-                try{c.Tick();}
-                catch(Exception ex){halted=true;Info("调度已停止，请核对账册后重启",ex.Message);}
+                catch(Exception ex){Info(L.T("酒馆回合未保存"),ex.Message);}
+            }else if(page!=9 && !halted){
+                try{c.Tick(!Modal);}
+                catch(Exception ex){halted=true;Info(L.T("调度已停止，请核对账册后重启"),ex.Message);}
             }
             return UpdateAudio() || dirty;
         }
@@ -45,7 +50,7 @@
         void Safe(Action action){
             try{action();}
             catch(Exception ex){
-                if(UI.Len(ex.Message)>width-4)Info("操作未完成",ex.Message);
+                if(UI.Len(ex.Message)>width-4)Info(L.T("操作未完成"),ex.Message);
                 else Toast(ex.Message,true);
             }
         }
@@ -53,19 +58,23 @@
             questionTitle=title;question=body;yes=accept;
         }
         void Info(string title,string body){
-            documentTitle=title;document=body==""?"（空）":body;documentScroll=0;
+            documentTitle=title;document=body==""?L.T("（空）"):body;documentScroll=0;
         }
         public void Click(Board view,int x,int y){
-            if(album==null && (writing==null || y==height-1))Safe(()=>view.Click(x,y));
+            Safe(()=>view.Click(x,y));
         }
         public void Wheel(int x,int delta){
-            if(Modal || album!=null || page==1 || page==8 || (width>=SplitAt && x<ListWidth))
-                Input(delta>0?"Down":"Up");
+            if(album!=null && menu==null){Input(delta>0?"N":"P");return;}
+            bool left=width>=SplitAt && x<ListWidth;
+            if(!Modal && writing==null && page>=2 && page<=4 && left)CurrentList.Detail=false;
+            if(!Modal && writing==null && page==1 && width>=110)news=x>=width-Math.Min(width/3,34)-2;
+            bool list=page>=2 && page<=4 && !CurrentList.Detail || (page==5 || page==6) && !Box.State.Detail;
+            if(Modal || writing!=null || page==1 || page==8 || left || (width<SplitAt && list))Input(delta>0?"Down":"Up");
             else Input(delta>0?"WheelDown":"WheelUp");
         }
         void Leave(){
-            if(page==9 && tavern.Busy)Ask("退出酒馆","将停止当前回话，已写下的剧情保留。",()=>Done=true);
-            else if(c.Busy)Ask("退出工作台","当前轮次仍在运行。退出将停止本轮，保留已写入的文件。之后可在任务中心重试。",()=>Done=true);
+            if(page==9 && tavern.Busy)Ask(L.T("退出酒馆"),L.T("将停止当前回话，已写下的剧情保留。"),()=>Done=true);
+            else if(c.Busy)Ask(L.T("退出工作台"),L.T("当前轮次仍在运行。退出将停止本轮，保留已写入的文件。之后可在任务中心重试。"),()=>Done=true);
             else Done=true;
         }
         void Go(int target){
@@ -75,19 +84,20 @@
             }
             if(target==7){Settings();return;}
             page=target;
-            if(page==8 && scan==null && inventory==null)ScanVersions();
+            if(page==8 && Tools.Empty)Tools.ScanVersions();
         }
         public void Input(string key,string text=""){Safe(()=>Handle(key,text));}
         void Handle(string k,string text){
             notice="";
-            if(album!=null){
-                if(k=="Esc" || k=="Q" || k=="Ctrl+C"){album=null;return;}
-                ConsoleKey code;
-                string name=k=="Space"?"Spacebar":k=="."?"OemPeriod":k=="Left"||k=="Right"||k=="Up"||k=="Down"?k+"Arrow":
-                    k.Length==1 && char.IsDigit(k[0])?"D"+k:k;
-                if(Enum.TryParse(name,true,out code) && !album.Input(code))album=null;
+            if(menu!=null){
+                string action=menu.Key(k,height);
+                if(action!=null){
+                    menu=null;
+                    if(k!="Esc" && k!="Ctrl+C")Handle(action,"");
+                }
                 return;
             }
+            if(album!=null){if(!album.Key(k))album=null;return;}
             if(k=="Ctrl+C")k=Modal || writing!=null?"Esc":"Q";
             if(document!=""){
                 if(k=="Esc" || k=="Enter" || k=="Q" || k=="?" || k=="F1")document="";
@@ -108,14 +118,21 @@
                 return;
             }
             if(k=="Q"){Leave();return;}
+            if(k=="Menu"){Navigate();return;}
             if(k=="F1" || k=="?"){if(page==9)RoleHelp();else Help();return;}
             if(k=="0" || k=="-" || k=="+" || k=="="){AudioKey(k);return;}
             if(k.Length==1 && k[0]>='1' && k[0]<='9'){Go(k[0]-'0');return;}
             if(page==9){RoleKey(k);return;}
-            if(k=="P"){c.Data.Paused=!c.Data.Paused;c.Save();Toast(c.Data.Paused?"已暂停新派工，当前轮次将继续。":"已恢复派工");return;}
+            if(k=="P"){c.Data.Paused=!c.Data.Paused;c.Save();Toast(c.Data.Paused?L.T("已暂停新派工，当前轮次将继续。"):L.T("已恢复派工"));return;}
             if(k=="Z"){
-                if(c.Busy)Ask("停止当前轮","将中断 "+c.Current+"，已有文件会保留。",()=>c.Abort());
-                else Toast("没有运行中的轮次。");
+                Work target=c.Current;
+                if(page==5 || page==6){
+                    Box.Update(c);
+                    target=Box.Active==null?null:Box.Active.Pending;
+                }else if(page==3 || page==4)target=c.Job(CurrentList.Id);
+                else if(page==2)target=c.ActiveFor(people.Id);
+                if(target!=null && c.Running(target))Ask(L.T("停止当前轮"),L.T("将中断 ")+target+L.T("，已有文件会保留。"),()=>c.Abort(target));
+                else Toast(L.T("没有运行中的轮次。"));
                 return;
             }
             if(k=="U" && page!=8){Go(8);return;}
@@ -129,12 +146,15 @@
                 if(page>=2 && page<=4 && CurrentList.Detail){CurrentList.Detail=false;return;}
                 Go(1);return;
             }
-            if(page==8){VersionKey(k);return;}
+            if(page==8){Tools.Key(k,height,()=>{Company.Require(!c.Busy,L.T("请在没有员工运行时更新。"));Review();});return;}
             if(k=="H"){EmployeeForm(0);return;}
             if(k=="G"){Appoint();return;}
             if(k=="B"){Design();return;}
             if(k=="S"){NewTask(0,true);return;}
-            if(k=="N"){NewTask(page==2?people.Id:0);return;}
+            if(k=="N"){
+                var active=page==1 && !news?c.Staff.ElementAtOrDefault(seat):null;
+                NewTask(active!=null?active.Id:page==2?people.Id:0);return;
+            }
             if(page==1 && k=="R"){EnterTavern();return;}
             if(page==1)OfficeKey(k);
             else ListKey(k);
@@ -155,15 +175,17 @@
         }
         public Board Render(int cols,int rows,int tick){
             frame=tick;width=cols;height=rows;
-            b=new Board(cols,rows,k=>Input(k));
+            b=new Board(cols,rows,k=>Input(k),More);
             if(cols<38 || rows<14){
-                b.Center(0,rows/2,cols,"COCO   至少 39 x 14    Q 退出",UI.Peach);return b;
+                b.Center(0,rows/2,cols,L.T("COCO   至少 39 x 14    Q 退出"),UI.Accent);
+                b.Hot(0,rows/2,cols,1,()=>Input("Q"));return b;
             }
+            if(menu!=null)return menu.Draw(cols,rows,k=>Input(k));
             if(album!=null){
                 if(!album.IsAlbum)album.Tick();
-                return new Board(album.Render(cols,rows));
+                return album.RenderView(cols,rows,k=>Input(k),More);
             }
-            top=height>=25?3:2;end=height-(height>=25?3:2);
+            top=height>=25?4:2;end=height-(height>=25?3:2);
             Header();
             if(document!="")ReadDocument();
             else if(question!="")Confirmation();
@@ -172,95 +194,114 @@
             else if(page==1)OfficePage();
             else if(page<=4)ListPage();
             else if(page<=6)InboxPage();
-            else if(page==8)VersionPage();
+            else if(page==8)Tools.Draw(b,top,end,frame);
             else RolePage();
             if(notice!=""){
                 b.Screen.Text.RemoveAll(l=>l.Y==end);
-                b.Fill(0,end,width,1,error?UI.Warm:UI.Cool);
-                b.Text(2,end,width-4,notice,error?UI.Rose:UI.Mint);
+                b.Fill(0,end,width,1,error?UI.Alert:UI.Note);
+                b.Text(2,end,width-4,notice,error?UI.Danger:UI.Success);
+                b.Hot(0,end,width,1,()=>notice="");
             }
             return b;
         }
         void Header(){
-            b.Fill(0,0,width,top,UI.Side);
-            int y=top==3?1:0;
+            bool tall=top>=4;
+            int y=tall?1:0;
+            int origin=tall && width>=100?27:10;
+            if(origin==27)b.Logo(1,0);
+            else b.Tag(1,y,"COCO",UI.Red);
             if(Modal){
-                b.Tag(1,y,"COCO",UI.Peach);
                 string title=document!=""?documentTitle:question!=""?questionTitle:browser!=null?browser.Title:form.Title;
-                b.Text(9,y,width-18,"/   "+title,UI.Text);
-                b.Tag(width-7,y,"Esc",UI.Block,UI.Hint,"Esc");return;
+                b.Heading(origin,y,width-origin-10,title);
+                b.Tag(width-7,y,"Esc",UI.Text,UI.Canvas,"Esc");
+                if(tall)b.Line(origin,2,width-origin-2,UI.Text);
+                return;
             }
-            int origin=width>=113 && top==3?20:9;
-            if(origin==20)b.Logo(2,0);else b.Tag(1,y,"COCO",UI.Peach);
-            int tab=width>=120?10:width>=96?9:width>=82?8:7;
-            if(width<73){
-                b.Text(9,y,width-22,page+"  "+pages[page],UI.Text);
-                b.Tag(width-12,y,"? 导航",UI.Block,UI.Hint,"?");
-            }else for(int n=1;n<pages.Length;n++){
+            b.Hot(0,0,origin,top,()=>Input("Menu"));
+            bool narrow=width<75;
+            if(narrow){
+                b.Heading(origin,y,width-origin-12,"0"+page+"  "+pages[page]);
+                b.Tag(width-11,y,L.Pick("≡ 菜单","≡ Menu"),UI.Text,UI.Canvas,"Menu");
+                if(tall)b.Line(origin,2,width-origin-2,UI.Red);
+                return;
+            }
+            int free=width-origin-1;
+            int tab=Math.Min(14,(free-(free>=91?10:0))/9);
+            bool numbered=!tall && tab>=pages.Max(s=>UI.Len(s))+3;
+            for(int n=1;n<pages.Length;n++){
                 int x=origin+(n-1)*tab;
                 int current=n;
-                string label=n+" "+(n==1 && tab<=8?"办公":pages[n]);
-                int bg=n==page?UI.Warm:UI.Side;
-                b.Fill(x,y,tab-1,1,bg);
-                b.Center(x,y,tab-1,label,n==page?UI.Peach:UI.Hint,bg);
-                if(n==page)b.Rule(x,y+1,tab-1,UI.Peach);
-                b.Hot(x,y,tab,2,()=>Input(current.ToString()));
+                bool active=n==page;
+                string label=pages[n];
+                if(tall){
+                    b.Text(x,0,tab,"0"+n,active?UI.Red:UI.Dim,-1,active);
+                    b.Text(x,1,tab-1,label,active?UI.Accent:UI.Text,-1,true);
+                    b.Line(x,2,tab-1,active?UI.Red:UI.Line);
+                }else{
+                    if(numbered)label=n+" "+label;
+                    int bg=active?UI.Red:UI.Canvas;
+                    b.Fill(x,y,tab-1,1,bg);
+                    b.Text(x,y,tab-1,label,active?UI.On:UI.Text,bg,true);
+                }
+                b.Hot(x,0,tab,top,()=>Input(current.ToString()));
             }
-            int free=width-origin-tab*9;
-            if(free>=10){
-                string mode=page==9?"RP":c.Data.Paused?"已暂停":c.Busy?c.Activity:"公司";
-                if(free>=19)mode+="  "+SoundLabel;
-                else if(page==9 || !c.Busy && !c.Data.Paused)mode=SoundLabel;
-                if(sound.Active)mode=sound.Meter;
-                b.Right(width-free,y,free-1,mode,page!=9 && c.Data.Paused?UI.Gold:UI.Mint);
-                b.Hot(width-free,y,free,1,()=>Input("0"));
+            int rest=free-tab*9;
+            if(rest>=8){
+                string fx=sound.Active?sound.Meter:SoundLabel;
+                b.Right(width-1-rest,y,rest,fx,Muted?UI.Dim:UI.Text);
+                if(tall)b.Right(width-1-rest,0,rest,L.Pick("声音","SOUND"),UI.Dim);
+                b.Hot(width-1-rest,0,rest,top,()=>Input("0"));
             }
         }
         void Hints(params string[] pairs){
             int y=height-1;
-            b.Fill(0,y,width,1,UI.Side);
+            b.Fill(0,y,width,1,UI.Panel);
             bool help=!Modal && writing==null;
-            b.Keys(1,y,width-(help?11:2),UI.Side,pairs);
-            if(help)b.Tag(width-9,y,"? 帮助",UI.Block,UI.Hint,"?");
+            b.Keys(1,y,width-(help?11:2),UI.Panel,pairs.Concat(ExtraKeys()).ToArray());
+            if(help)b.Tag(width-9,y,L.T("? 帮助"),UI.Panel,UI.Hint,"?");
         }
         void Confirmation(){
             int w=Math.Min(width-6,74),x=(width-w)/2;
             var body=UI.Wrap(question,w-6).ToArray();
             int h=Math.Min(end-top,body.Length+6),y=top+(end-top-h)/2;
-            b.Fill(x,y,w,h,UI.Side);b.Line(x,y,w,UI.Rose);
-            b.Text(x+3,y+1,w-6,questionTitle,UI.Rose);
+            b.Fill(x,y,w,h,UI.Panel);b.Line(x,y,w,UI.Danger);
+            b.Text(x+3,y+1,w-6,questionTitle,UI.Danger);
             for(int i=0;i<body.Length && i<h-4;i++)b.Text(x+3,y+3+i,w-6,body[i]);
-            b.Tag(x+3,y+h-1,"Y 确认",UI.Rose,UI.On,"Y");b.Tag(x+14,y+h-1,"N 取消",UI.Block,UI.Text,"N");
-            Hints("Esc","取消");
+            b.Tag(x+3,y+h-1,L.T("Y 确认"),UI.Red,UI.On,"Y");b.Tag(x+14,y+h-1,L.T("N 取消"),UI.Field,UI.Text,"N");
+            Hints("Esc",L.T("取消"));
         }
         void ReadDocument(){
             int w=Math.Min(116,width-4),x=(width-w)/2;
             var lines=UI.Wrap(document,w-5).ToArray();
             int h=end-top;
             documentScroll=UI.Limit(documentScroll,0,lines.Length-h);
-            b.Fill(x,top,w,h,UI.Side);
+            b.Fill(x,top,w,h,UI.Panel);
             for(int i=0;i<h && i+documentScroll<lines.Length;i++){
                 var s=lines[i+documentScroll];
-                b.Text(x+2,top+i,w-5,s,s.StartsWith("◆ ")?UI.Peach:s.StartsWith("+")?UI.Mint:s.StartsWith("-")?UI.Rose:UI.Text);
+                b.Text(x+2,top+i,w-5,s,s.StartsWith("◆ ")?UI.Accent:s.StartsWith("+")?UI.Success:s.StartsWith("-")?UI.Danger:UI.Text);
             }
-            b.Scroll(x+w-1,top,h,lines.Length,documentScroll);
-            Hints("Esc","返回","PgUp","上页","PgDn","下页","Y","复制全文");
+            b.Scroll(x+w-1,top,h,lines.Length,documentScroll,index=>documentScroll=index);
+            Hints("Esc",L.T("返回"),"PgUp",L.T("上页"),"PgDn",L.T("下页"),"Y",L.T("复制全文"));
         }
         void Help(){
-            Info("操作指南   /   按 Esc 返回",
-                "◆ 页面    1 办公室    2 员工    3 任务    4 审批    5 聊天    6 邮箱    7 设置    8 工具    9 RP 酒馆\n"+
-                "方向键选中，Enter 打开。窄屏用 Tab 切换列表与详情。PgUp / PgDn 翻页，Home / End 到头尾。\n"+
-                "P 暂停或继续派工    Z 停止当前轮    V 动作演示    W 工位照    Q 退出工作台\n\n"+
-                "◆ 办公室与员工\nH 招聘    E 编辑档案    G 任命与授权    B 设计组织    X 解雇    C 聊天    M 邮件\n"+
-                "办公室用方向键选座，Tab 切换公司动态。员工页可按 Enter 编辑在职员工。\n\n"+
-                "◆ 任务与审批\nN 新建任务    S 拆解项目    A 批准    R 退回或重试    X 否决或取消    J 交接\n"+
-                "D 浏览项目或交付目录    Y 复制任务报告\n\n"+
-                "◆ 聊天与邮箱\nN 新消息    D 安排同事互发    Enter 回复    Tab 切换收件人    / 搜索    F 按员工筛选\n"+
-                "I 只看未读    Y 复制会话    Esc 先清除筛选，再返回办公室。离职员工只能查阅历史。\n\n"+
-                "◆ 程序拟声\n0 静音或恢复    - / + 音量    空格重听或停止    [ / ] 上一句、下一句    编辑档案按 T 试听\n\n"+
-                "◆ 输入与保存\n表单用上下键选字段，左右键切换选项，Enter 编辑。目录字段可按 B 浏览本机。\n"+
-                "Ctrl+A 全选，Ctrl+V 粘贴。多行文本按 Enter 换行，F2 结束编辑，回到表单再按 F2 提交。\n"+
-                "聊天输入时按 F2 或 Ctrl+Enter 发送。Esc 取消，确认操作必须明确按 Y。");
+            Info(L.T("操作指南   /   按 Esc 返回"),
+                L.T("◆ 页面    1 办公室    2 员工    3 任务    4 审批    5 聊天    6 邮箱    7 设置    8 工具    9 RP 酒馆\n")+
+                L.T("方向键选中，Enter 打开。窄屏用 Tab 切换列表与详情。PgUp / PgDn 翻页，Home / End 到头尾。\n")+
+                L.Pick("点击 COCO 导航，点击底栏或更多操作。点模型名或按 L 切换模型，F5 刷新，M 手填 ID。\n",
+                       "Click COCO to navigate. Use the bottom bar or More. Click a model or press L to switch, F5 to refresh, M for an ID.\n")+
+                L.T("P 暂停或继续派工    Z 停止当前轮    V 动作演示    W 工位照    Q 退出工作台\n\n")+
+                L.T("◆ 办公室与员工\nH 招聘    E 编辑档案    G 任命与授权    B 设计组织    X 解雇    C 聊天    M 邮件\n")+
+                L.T("办公室用方向键选座，Tab 切换公司动态。员工页可按 Enter 编辑在职员工。\n\n")+
+                L.T("◆ 任务与审批\nN 新建任务    S 拆解项目    A 批准    R 退回或重试    X 否决或取消    J 交接\n")+
+                L.T("D 浏览项目或交付目录    Y 复制任务报告\n\n")+
+                L.T("◆ 聊天与邮箱\nN 新消息    D 安排同事互发    Enter 回复    Tab 切换收件人    / 搜索    F 按员工筛选\n")+
+                L.Pick("聊天不会调用工具。按 F6 将草稿或自己的消息转为任务，确认后执行。点自己发过的消息可以选定原文。\n",
+                       "Chat does not run tools. F6 turns your draft or your own message into a task for review. Click a sent message to select it.\n")+
+                L.T("I 只看未读    Y 复制会话    Esc 先清除筛选，再返回办公室。离职员工只能查阅历史。\n\n")+
+                L.T("◆ 程序拟声\n0 静音或恢复    - / + 音量    空格重听或停止    [ / ] 上一句、下一句    编辑档案按 T 试听\n\n")+
+                L.T("◆ 输入与保存\n表单用上下键选字段，左右键切换选项，Enter 编辑。目录字段可按 B 浏览本机。\n")+
+                L.T("Ctrl+A 全选，Ctrl+V 粘贴。多行文本按 Enter 换行，F2 结束编辑，回到表单再按 F2 提交。\n")+
+                L.T("聊天输入时按 F2 或 Ctrl+Enter 发送。Esc 取消，确认操作必须明确按 Y。"));
         }
     }
 }

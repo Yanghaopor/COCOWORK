@@ -21,7 +21,7 @@
             Stop();
             buffer=GCHandle.Alloc(wav,GCHandleType.Pinned);
             if(!PlaySound(buffer.AddrOfPinnedObject(),IntPtr.Zero,Async|NoDefault|Memory)){
-                buffer.Free();throw new InvalidOperationException("无法播放拟声，请检查音频输出设备。");
+                buffer.Free();throw new InvalidOperationException(L.T("无法播放拟声，请检查音频输出设备。"));
             }
         }
         public void Stop(){
@@ -113,7 +113,7 @@
         readonly Speech sound;
         int posted,previousMode=1;
         bool Muted {get{return c.Data.VoiceMode==0 || c.Data.VoiceVolume<=0;}}
-        string SoundLabel {get{return Muted?"已静音":"FX "+c.Data.VoiceVolume+"%";}}
+        string SoundLabel {get{return Muted?L.T("已静音"):"FX "+c.Data.VoiceVolume+"%";}}
         bool UpdateAudio(){
             try{
                 while(posted<c.Data.Posts.Count){
@@ -123,7 +123,7 @@
                     if(p!=null)sound.Speak(p,m,c.Data.VoiceVolume,false);
                 }
                 return sound.Pump();
-            }catch(Exception ex){sound.Stop();Toast("拟声未播放  /  "+ex.Message,true);return true;}
+            }catch(Exception ex){sound.Stop();Toast(L.T("拟声未播放  /  ")+ex.Message,true);return true;}
         }
         void AudioKey(string k){
             if(k=="0"){
@@ -132,13 +132,13 @@
                     if(c.Data.VoiceVolume==0)c.Data.VoiceVolume=40;
                 }else{previousMode=c.Data.VoiceMode;c.Data.VoiceMode=0;}
             }else c.Data.VoiceVolume=UI.Limit(c.Data.VoiceVolume+(k=="-"?-10:10),0,100);
-            sound.Stop();c.Save();Toast("程序拟声  /  "+SoundLabel);
+            sound.Stop();c.Save();Toast(L.T("程序拟声  /  ")+SoundLabel);
         }
         void Preview(Employee p,int style){
-            Company.Require(!Muted,"当前已静音，请先在工作台按 0 开启拟声。");
-            Company.Require(style!=VoiceFx.Names.Length-1,"当前员工已静音。");
-            if(p.Id==0)p=new Employee{Id=page==9?tavern.Room.NextId:c.NextId(),Name="试听"};
-            var text=page==9?"外面的雨还没停。要来碗热汤吗？":"老板，早上好！今天先做什么呀？";
+            Company.Require(!Muted,L.T("当前已静音，请先在工作台按 0 开启拟声。"));
+            Company.Require(style!=VoiceFx.Names.Length-1,L.T("当前员工已静音。"));
+            if(p.Id==0)p=new Employee{Id=page==9?tavern.Room.NextId:c.NextId(),Name=L.T("试听")};
+            var text=page==9?L.T("外面的雨还没停。要来碗热汤吗？"):L.T("老板，早上好！今天先做什么呀？");
             sound.Speak(p,new Posting{Text=text},c.Data.VoiceVolume,true,style);
             Toast(VoiceFx.Names[VoiceFx.Select(p.Id,style)]+"   /   "+text);
         }
@@ -147,16 +147,16 @@
             if(t==null)return;
             if(key=="Space" && sound.Active && sound.Thread==t.Id){sound.Stop();return;}
             var lines=t.Posts.Where(m=>m.From!=0).ToArray();
-            Company.Require(lines.Length>0,"还没有员工发言。");
+            Company.Require(lines.Length>0,L.T("还没有员工发言。"));
             int index=Array.FindIndex(lines,m=>m.Id==box.Spoken);
             if(index<0)index=lines.Length-1;
             index=UI.Limit(index+(key=="["?-1:key=="]"?1:0),0,lines.Length-1);
             var entry=lines[index];box.Spoken=entry.Id;
             var item=bubbles.FirstOrDefault(a=>a.Post==entry);
             if(item!=null)box.State.Scroll=UI.Limit(total-cachedHeight-item.Y+1,0,historyMax);
-            Company.Require(!Muted,"已静音，按 0 开启。");
+            Company.Require(!Muted,L.T("已静音，按 0 开启。"));
             var p=c.Get(entry.From);
-            Company.Require(p.Voice!=VoiceFx.Names.Length-1,"该员工已静音。");
+            Company.Require(p.Voice!=VoiceFx.Names.Length-1,L.T("该员工已静音。"));
             sound.Speak(p,entry,c.Data.VoiceVolume,true);
         }
     }

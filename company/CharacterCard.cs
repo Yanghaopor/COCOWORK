@@ -16,7 +16,7 @@
         }
         static string Text(Map d,string key){
             object o=Get(d,key);
-            Company.Require(o==null || o is string,"角色卡字段类型错误  /  "+key);
+            Company.Require(o==null || o is string,L.T("角色卡字段类型错误  /  ")+key);
             return UI.Clean((string)o,true).Trim();
         }
         static uint Big(byte[] data,int off){
@@ -31,11 +31,11 @@
             return ~c;
         }
         static string PngText(byte[] bytes){
-            Company.Require(bytes.Take(8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),"无效的 PNG 签名。");
+            Company.Require(bytes.Take(8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),L.T("无效的 PNG 签名。"));
             string primary=null,legacy=null;
             for(int i=8;i<=bytes.Length-12;){
                 uint size=Big(bytes,i);
-                Company.Require(size<=bytes.Length-i-12,"PNG 数据块不完整。");
+                Company.Require(size<=bytes.Length-i-12,L.T("PNG 数据块不完整。"));
                 string kind=Encoding.ASCII.GetString(bytes,i+4,4);
                 int start=i+8,end=start+(int)size;
                 if(kind=="IEND")break;
@@ -44,14 +44,14 @@
                     if(cut>start && cut-start<=10){
                         string key=Encoding.ASCII.GetString(bytes,start,cut-start);
                         if(key=="chara" || key=="ccv3"){
-                            Company.Require(size<=MaxText*2 && Big(bytes,end)==Crc(bytes,i+4,(int)size+4),"角色卡数据过大或校验失败。");
+                            Company.Require(size<=MaxText*2 && Big(bytes,end)==Crc(bytes,i+4,(int)size+4),L.T("角色卡数据过大或校验失败。"));
                             int pos=cut+1;
                             if(kind=="iTXt"){
-                                Company.Require(pos+2<=end && bytes[pos]==0,"不支持压缩的 iTXt 角色卡。");
+                                Company.Require(pos+2<=end && bytes[pos]==0,L.T("不支持压缩的 iTXt 角色卡。"));
                                 pos+=2;
                                 for(int j=0;j<2;j++){
                                     pos=Array.IndexOf(bytes,(byte)0,pos,end-pos)+1;
-                                    Company.Require(pos>0,"iTXt 格式错误。");
+                                    Company.Require(pos>0,L.T("iTXt 格式错误。"));
                                 }
                             }
                             var payload=Encoding.ASCII.GetString(bytes,pos,end-pos);
@@ -61,19 +61,19 @@
                 }
                 i=end+4;
             }
-            Company.Require(primary!=null || legacy!=null,"没有找到 chara 或 ccv3 角色数据。");
+            Company.Require(primary!=null || legacy!=null,L.T("没有找到 chara 或 ccv3 角色数据。"));
             var json=Convert.FromBase64String(primary??legacy);
-            Company.Require(json.Length<=MaxText,"角色卡文本超过 2 MiB。");
+            Company.Require(json.Length<=MaxText,L.T("角色卡文本超过 2 MiB。"));
             return Utf8.GetString(json);
         }
         public static Role Read(string path){
             path=path.Trim().Trim('"');
-            Company.Require(Path.IsPathRooted(path) && File.Exists(path),"请输入本机角色卡文件的完整路径。");
+            Company.Require(Path.IsPathRooted(path) && File.Exists(path),L.T("请输入本机角色卡文件的完整路径。"));
             var ext=Path.GetExtension(path).ToLowerInvariant();
-            Company.Require(ext==".json" || ext==".png","请选择 JSON 或 PNG 角色卡。");
+            Company.Require(ext==".json" || ext==".png",L.T("请选择 JSON 或 PNG 角色卡。"));
             string json;
             using(var file=File.OpenRead(path)){
-                Company.Require(file.Length>0 && file.Length<=(ext==".png"?MaxPng:MaxText),"文件过大或为空。");
+                Company.Require(file.Length>0 && file.Length<=(ext==".png"?MaxPng:MaxText),L.T("文件过大或为空。"));
                 using(var reader=new BinaryReader(file)){
                     var bytes=reader.ReadBytes((int)file.Length);
                     json=ext==".png"?PngText(bytes):Utf8.GetString(bytes);
@@ -83,11 +83,11 @@
             var data=Get(outer,"data") as Map??outer;
             var role=new Role{Name=Text(data,"name"),Profile=Text(data,"description"),Trait=Text(data,"personality"),
                 Scene=Text(data,"scenario"),Greeting=Text(data,"first_mes"),Examples=Text(data,"mes_example")};
-            Company.Require(role.Name!="","缺少角色名称。");
+            Company.Require(role.Name!="",L.T("缺少角色名称。"));
             var book=Get(data,"character_book") as Map;
             var entries=Get(book,"entries") as object[];
             if(entries!=null){
-                Company.Require(entries.Length<=512,"世界书最多支持 512 项。");
+                Company.Require(entries.Length<=512,L.T("世界书最多支持 512 项。"));
                 foreach(var item in entries){
                     var entry=item as Map;
                     if(entry==null || object.Equals(Get(entry,"enabled"),false))continue;

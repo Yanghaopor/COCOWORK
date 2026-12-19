@@ -2,7 +2,26 @@
 
 在项目目录输入 `coco`，就能在终端里经营一家公司。招聘 AI 员工、任命总经理、拆分开发任务、逐级审批交付，也可以读同事聊天和邮件，或切换到 RP 酒馆。
 
+[English quick start](#english-quick-start) · [派工与聊天](#让员工执行任务) · [更换模型](#选择模型) · [English UI](COCO-English.png)
+
 ![COCO 终端办公室](COCO-Boss.png)
+
+## English quick start
+
+COCO runs inside an existing Windows terminal. Windows 10 or 11 with Windows PowerShell 5.1 is sufficient. Install Git to clone this repository. Install and sign in to your preferred CLI before sending work. Model requests can incur costs.
+
+```powershell
+git clone https://github.com/Yanghaopor/COCOWORK.git
+cd COCOWORK
+.\COCO.cmd --install
+```
+
+Keep the installation folder. Open a new terminal **in your project folder** and run `coco`. First launch creates a local project identity. Run `coco init` for setup only. Windows display language selects Chinese or English. To override it for a PowerShell session, set `$env:COCO_LANG='en'` or `$env:COCO_LANG='zh'` before launch.
+
+1. Open **7 Setup** to enter shared requirements. Use **H** to hire and **G** to appoint a manager. Use **B** for a team proposal and **S** for a project plan. Review proposals on **4**.
+2. Select an employee on **2 Team** and press **N** to assign work. You can also press **F6** in Chat or Mail to review a draft as a task. Research and verification are read-only. **Development can modify files before delivery is approved.** Press **F2** to finish editing a field, then **F2** on the form to submit.
+3. Click tabs, employees and footer actions. Click **COCO** for navigation, **More** for extra actions or **L** to switch the selected person's model. **F5** refreshes the list and **M** accepts a manual ID. Save with **F2**. Press **?** for shortcuts.
+4. Keep the terminal open. **3 Tasks** shows progress and **4 Review** shows approvals. Chat and mail are separate from project tools. **9 Tavern** uses an independent roleplay save. **8 Tools** checks CLI versions. Updates require a separate **Y** confirmation.
 
 ## 安装与创建项目
 
@@ -23,6 +42,8 @@ coco
 ```
 
 首次运行创建 `.coco/project.json` 并打开工作台，再次运行恢复当前目录的项目。按 **7** 填写全员项目要求，**H** 招聘，**S** 拆解项目，**N** 直接派工。初始化只建立项目身份和本机账册，不修改原有源码、初始化 Git 仓库或上传目录。实际生成代码需要给员工派发开发任务。
+
+界面按 [Windows 显示语言](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getuserdefaultuilanguage) 自动选择，中文系统显示简体中文，其他系统默认英文。PowerShell 可用 `$env:COCO_LANG='en'` 或 `$env:COCO_LANG='zh'` 临时指定，CMD 可用 `set COCO_LANG=en`。关闭该终端后恢复默认。已有员工姓名、岗位、项目要求、对话和剧情原文会保留。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -48,14 +69,14 @@ coco
 | `.\Boss.cmd --rp` 或 `.\COCO.cmd --rp` | 直接进入 RP 酒馆，首次打开有《雨灯酒馆》和两名角色 |
 | `.\COCO.cmd --check` | 只查看 CLI 的本机版本、最新版本及更新条件 |
 
-[办公室](COCO-Boss.png) · [同事聊天](COCO-Chat.png) · [酒馆](COCO-RP.png) · [酒馆有声回放](COCO-RP.mp4) · [拟声试听](COCO-Voice.wav) · [16 人动画](COCO-Live-16.mp4)
+[办公室](COCO-Boss.png) · [同事聊天](COCO-Chat.png) · [转为任务](COCO-Task.png) · [模型列表](COCO-Models.png) · [酒馆](COCO-RP.png) · [酒馆有声回放](COCO-RP.mp4) · [拟声试听](COCO-Voice.wav) · [16 人动画](COCO-Live-16.mp4)
 
-前三张图由终端实际输出的 ANSI 画面渲染。对话来自独立的测试账册。酒馆视频回放了两次 Codex Luna 回复，省略模型等待时间，声音由程序根据台词生成。示例对话不会写进你的存档。
+界面截图由终端实际输出的 ANSI 画面渲染，人物和对话来自独立测试账册。模型截图使用示例 Harness 列表。视频保留此前版本的界面，酒馆视频回放了两次 Codex Luna 回复，省略模型等待时间，声音由程序根据台词生成。示例对话不会写进你的存档。
 
 ## 工作台按键
 
 - **1 办公室 · 2 员工 · 3 任务 · 4 审批 · 5 聊天 · 6 邮箱 · 7 设置 · 8 工具 · 9 酒馆**。按 `?` 或 F1 查看当前模式的帮助，Esc 返回，Q 退出。图鉴内打开的工作台退出后会回到图鉴。
-- 方向键选择，Enter 打开，PgUp / PgDn 翻页，Home / End 到首尾。可以用鼠标点标签、工位和底部按钮，滚轮滚动内容。
+- 点左上角 COCO 打开导航，点「更多」展开当前页的操作。标签、工位、会话、模型、表单字段、滚动条、编辑光标和底栏都支持鼠标。滚轮滚动指针所在栏。也可用方向键选择，Enter 打开，PgUp / PgDn 翻页，Home / End 到首尾。
 - 表单上下选择字段，左右切换选项，Enter 编辑。支持中文输入、Ctrl+A、Ctrl+V 和 Ctrl+Y 复制。多行编辑按 Enter 换行，**F2 结束编辑，回到表单再按 F2 提交**。路径字段按 B 浏览，左方向键回上级，空格选当前目录，Enter 选角色卡。
 - 聊天和酒馆按 Enter 开始输入，**F2 或 Ctrl+Enter 发送**。Esc 暂存为本次会话的草稿。输入期间字母和数字会写入正文。
 
@@ -64,7 +85,7 @@ coco
 1. 按 **7** 填写目标、开发规范、验收命令和禁改范围。`coco` 自动绑定启动目录。默认公司可手选目录，只处理人事或内部沟通时可留空。
 2. 按 **2** 看组织，**H** 招聘，**E** 编辑。可设姓名、职位、部门、直属上级、性格、岗位职责、记忆、执行器、模型和音色。开启“AI 自拟档案”后，员工提交姓名、性格和职责方案，经审批生效。
 3. 按 **G** 任命总经理，**B** 写下业务和编制构想，决定最多增聘几人。总经理提出组织方案，系统核对在职人员、人数、姓名和汇报关系。增聘人员默认用 Codex `gpt-6-luna`。更换执行器或模型从下一次调用生效。
-4. 按 **S** 让负责人拆解项目，或 **N** 直接派开发、验证、调研任务。拆单经批准后按依赖顺序执行。工作台一次运行一个模型请求。每单保留派工时的目录和全员要求。员工还会收到岗位和任务提示词、个人性格与记忆、相关往来、上游交付及 [humanizer-zh](company/skills/humanizer-zh/SKILL.md) 中文写作技能（[MIT 许可](company/skills/humanizer-zh/LICENSE)）。
+4. 按 **S** 让负责人拆解项目，或 **N** 直接派开发、验证、调研任务。拆单经批准后按依赖顺序执行。每单保留派工时的目录和全员要求。员工还会收到岗位和任务提示词、个人性格与记忆、相关往来、上游交付及 [humanizer-zh](company/skills/humanizer-zh/SKILL.md) 中文写作技能（[MIT 许可](company/skills/humanizer-zh/LICENSE)）。
 5. 按 **4** 看审批。直属上级先审，可退回修改、同意后上报或请更高层决定。自动退回最多两次。默认由老板终审。开启“授权终审”后，总经理可以批准下属交付、执行组织和分工方案。总经理本人的开发交付仍由老板决定。老板可按 A 批准、R 退回、X 否决。
 6. **3** 打开任务中心。D 在终端内看目录和文本，Y 复制报告，R 重试失败或中断的任务，J 交接。P 暂停新派工，Z 停止当前轮，关闭工作台后调度停止。
 
@@ -72,9 +93,25 @@ coco
 
 在员工页按 **X** 后按 **Y** 确认解雇。相关执行会停止，下属改向原上级汇报，未完成的工作进入待交接状态。直属上级是老板时由老板重新指派。离职档案、工号、往来和审批记录保留，旧工号不复用。
 
+### 让员工执行任务
+
+**在 2 员工里选人，按 N 派工。** 如已在聊天或邮箱里写好内容，按 **F6 转为任务** 会带入收件员工和草稿。也可以点击自己已发的某条消息，再按 F6。没有草稿和选中消息时，使用最近一次发给该员工的正文。员工的话不会自动变成派工指令。
+
+| 要做什么 | 任务类型 | 可直接填写的任务提示词 |
+| --- | --- | --- |
+| 查看项目或本地信息 | 调研，F6 默认选中 | 读取 README 和测试配置，列出启动命令与测试入口，附文件名。 |
+| 核对结果 | 验证 | 运行现有只读检查，报告实际通过数、失败项和无法验证的部分。 |
+| 实现功能 | 开发 | 修复空列表时的异常，补一条回归测试，运行测试并说明改动文件。 |
+
+检查负责人、类型、标题和提示词。按 **F2** 加入队列，Esc 取消并回到原来的输入位置。编辑单个字段时先按 F2 结束编辑。可在 **3 任务** 看当前阶段和报告，**4 审批** 处理请示与交付，**6 邮箱** 查看员工发给老板的内部邮件。验证步骤若需写缓存或构建产物，可能需要另派开发任务。
+
+![把聊天草稿转为调研任务](COCO-Task.png)
+
 ### 沟通与情绪
 
 - **5 聊天、6 邮箱** 分开查看。N 联系员工，D 让两位员工互发，按 / 搜索，F 按员工筛选，I 只看未读。Enter 回复，Tab 或左右键切换对象，Y 复制当前会话。员工页按 C / M 打开该员工的聊天或邮件。所有邮件仅在 COCO 内部流转。
+- 聊天、邮件和人事提案使用单独的工作目录。会话带有本机时间和时区偏移，问时间不需要授权。聊天中的口头同意不会开启命令执行。宽屏会在右栏显示收件员工、当前模型和在办任务。
+- 工作队列一次处理一轮，老板发给员工的直接消息或邮件另有一个回复名额。多条直接消息按顺序处理，避免回复串线。保持工作台打开。会话中按 **!** 看运行详情，失败或中断后按 **R** 重试，暂停派工后按 **P** 恢复。异常退出时仍在执行、尚未答复的直接消息，下次启动最多自动恢复一次。手动停止的轮次和中断的开发任务需手动重试。
 - 同事聊天最多三轮，邮件一发一回。默认有两名以上在职员工时可在空闲期主动聊天，每半小时最多一组，每天最多四组。按 7 可关闭。**主动聊天、派工、审批和酒馆接话都会实际调用模型并消耗额度。**
 - 工位随执行、沟通、等待、审批和情绪变化。按 Tab 查看公司动态，V 看动作演示，W 看静态工位照。
 
@@ -88,6 +125,7 @@ coco
 | Tab / 上下键、K、Z | 选下一位说话者、直接接话、停止本轮 |
 | G、J | 配置或查看玩家人设、世界、导演提示词、共享剧情备忘、每轮接话人数 |
 | A、E、X | 新建或参考员工创建角色、编辑角色、安排上场或退场。参考员工不会复制公司个人记忆 |
+| L | 切换当前角色的执行器和模型，只影响当前故事里的这个角色 |
 | I、O | 导入 JSON / PNG 角色卡、导出当前角色的 V2 JSON 卡，导出不含私记和聊天 |
 | N、F、B | 新故事、切换存档、另存完整剧情分支 |
 | R、左右键 | 给最后一条角色发言生成另一版，切换保留的候选。之后只使用选中版本及其记忆 |
@@ -114,6 +152,21 @@ coco
 每份本地资料里的 `company.json` 保存公司账册，`tavern.json` 保存酒馆剧情，`.bak` 为上次保存副本。员工在 `employees`，离职标记为 `departed.txt`。同一账册只允许一个工作台写入。内容为明文，按私有资料保管，避免将密钥写入提示词或角色卡。
 
 默认执行器为 [Codex CLI](https://developers.openai.com/codex/noninteractive/)，可以选择 Claude Code、Gemini CLI 或自定义 Harness 并填写模型 ID。原型形象独立于执行器。真实运行需要相应 CLI 已安装、已登录且有额度。
+
+### 选择模型
+
+在办公室、员工页、会话或酒馆里选中人，按 **L** 或点模型名。也可在招聘或编辑页面点「模型 ID」。选定模型后按 **F2 保存**，下一轮生效。换执行器时，先按一次 Esc 从列表回到表单，切换「执行器」，再打开模型列表。**F5** 刷新，**M** 手动输入。列表来源写在下方。
+
+| 执行器 | 列表来源 |
+| --- | --- |
+| Codex | 调用本机 [App Server](https://developers.openai.com/codex/app-server/) 的 `model/list`，不可用时尝试本机模型缓存并标明来源。 |
+| Claude Code | 解析 [Claude Code 设置](https://code.claude.com/docs/en/settings) 中的模型选项、允许列表和别名。 |
+| Gemini CLI | 解析 [Gemini CLI 设置](https://geminicli.com/docs/reference/configuration/) 中的当前模型、自定义别名和常用别名。 |
+| 自定义 Harness | 从 `COCO_HARNESS_MODELS` 指定的 JSON 文件读取。如果没有指定文件，调用 `COCO_HARNESS_EXE --list-models`，超时 10 秒。 |
+
+Claude 和 Gemini 采用本机配置，列表不代表账号可用额度。自定义适配器输出 UTF-8 JSON，可返回字符串数组、`{"models":[{"id":"studio/code"}]}` 或 `{"data":[{"id":"studio/code"}]}`。隐藏项、禁用项、无效 ID 和重复项会被排除。若适配器只支持手填 ID，按 M 即可。
+
+Codex 的默认连接使用临时会话，聊天和人事提案禁用本地命令，调研、验证、审批只读，开发可写入工作区。任务流转记录会列出收到的命令执行统计。自定义提供商、指定了其他服务地址或握手不兼容时会改用 `codex exec`。已送出的请求不会再通过另一条通道自动重发。若本机需要固定使用 CLI，可在启动前设 `$env:COCO_CODEX_TRANSPORT='cli'`。酒馆保持独立的只读调用。
 
 自定义执行器需将 `COCO_HARNESS_EXE` 指向可信的本地 exe。通过 `--model` 和 `--sandbox read-only|workspace-write` 传参，以 UTF-8 标准输入传递提示词。适配器负责实施权限限制。成功退出码为 0，标准输出按提示词返回 JSON。公司任务包含 `text`、`decision`、`memory`、`mood`。组织方案增加 `members`，拆单增加 `tasks`，审批决定为 `approve`、`revise` 或 `up`。酒馆只读取 `text`、`mood`、`memory`。开发轮次限时 30 分钟，其他轮次 6 分钟。
 
@@ -150,13 +203,13 @@ coco
 
 办公室按花名册快照排座。真实工号只在名册演示中出现。所有动作都是本地模拟，不代表工具正在执行任务。没有在职员工时保留全员演示。办公室不写入员工档案。
 
-`Office.cmd` 使用 Windows PowerShell 内置的 Add-Type 在内存中加载 `office` 下的 C# 代码。无需另装 SDK。球形角色用悬浮和表情做动作。运行时不读取预览图或视频。`COCO-Desks.png` 是全员合照，`Office.png` 是静态图鉴首页，`Office-Live.png` 是动作演示的四人画面，`COCO-Office.mp4` 是动作预览。
+`Office.cmd` 通过 Windows PowerShell 的 Add-Type 在内存中加载 `office` 和 `company` 下的 C# 代码。无需另装 SDK。点击工位可以放大或还原，点击姓名选座，滚轮翻页。运行时不读取预览图或视频。`COCO-Desks.png` 是全员合照，`Office.png` 是静态图鉴首页，`Office-Live.png` 是动作演示的四人画面，`COCO-Office.mp4` 是动作预览。
 
 ## 看人和招聘
 
 | 按键 | 用途 |
 | --- | --- |
-| 1–9、A–G | 打开相应角色的档案。橙色编号代表在 PATH 中发现命令 |
+| 1–9、A–G | 打开相应角色的档案。红色名称代表在 PATH 中发现命令 |
 | P / N | 切换上一个、下一个角色或翻页 |
 | S | 在档案里为下一位员工挑选性格 |
 | W | 原型工位照 |
@@ -168,13 +221,13 @@ coco
 | R | 重新检查命令、系统余量和员工记录 |
 | 0 / Q | 回到全员图鉴 / 退出 |
 
-80×26 可以同屏查看全部 16 位角色。更小的终端会分页，保留标题和快捷键。图鉴最小尺寸为 38×14，启动时读取终端大小，调整后重新打开图鉴。程序在运行时临时使用 UTF-8，按 Q 正常退出时恢复原代码页。
+80×26 可以同屏查看全部 16 位角色。图鉴随窗口实时重排，较小的终端会分页，最小尺寸为 39×14。程序在运行时临时使用 UTF-8，按 Q 正常退出时恢复原代码页。
 
 同一种工具可重复招聘。每位员工的工号独立，角色和性格保存在 `%LOCALAPPDATA%\COCO\employees\<工号>\profile.txt`。新招聘不会覆盖旧档案。只看图鉴不会创建员工。
 
 ## 名额估算
 
-启动、按 R 或招聘时重新采样。按云端模型配合本机命令行工具的场景估算，规则集中在 `company.cmd` 的 `:budget`。
+启动、图鉴按 R 或招聘时重新采样。按云端模型配合本机命令行工具的场景估算，规则集中在 [Company.Capacity](company/Process.cs)。
 
 - 按逻辑处理器数量和 CPU 占用率估算空闲线程，预留 2 个，每位员工按 2 个计算。
 - 取系统当前可用物理内存，预留 2048 MiB，每位员工按 1536 MiB 计算。
@@ -202,7 +255,7 @@ Office.cmd
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File tests\Check.ps1
 ```
 
-检查总览是否显示 16 位人物，4 号应为黑白虎鲸。正常退出码为 0。离线回归使用临时命令目录和账册，覆盖 CMD 与 PowerShell 启动、项目隔离、人事、审批、交接、消息、动画、终端布局、程序拟声、角色卡、酒馆分支与记忆隔离，不调用模型或更新 CLI。
+检查总览是否显示 16 位人物，4 号应为黑白虎鲸。正常退出码为 0。离线回归使用临时命令目录和账册，覆盖 CMD 与 PowerShell 启动、中英文布局、鼠标操作、模型选择、项目隔离、人事、审批、交接、聊天转任务、消息恢复、动画、程序拟声、角色卡、酒馆分支与记忆隔离。测试用本地适配器模拟模型列表，不调用模型或更新 CLI。
 
 ## 造型及接入参考
 

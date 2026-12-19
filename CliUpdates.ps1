@@ -1,6 +1,7 @@
 ﻿param([ValidateSet('Startup','Review','Check','Inventory')] [string]$Mode='Check')
 
 $ErrorActionPreference='Stop'
+if($Mode -ne 'Inventory'){. (Join-Path $PSScriptRoot 'company\Locale.ps1')}
 if([Console]::IsOutputRedirected){[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)}
 Add-Type -AssemblyName System.Net.Http
 $stable='^\d{1,8}\.\d{1,8}\.\d{1,8}$'
@@ -325,27 +326,27 @@ function Write-CliReport($Rows) {
     $wide=[Console]::IsOutputRedirected -or [Console]::WindowWidth -ge 78
     $installed=@($Rows | Where-Object Path)
     $pending=@($Rows | Where-Object Ready)
-    Write-Host (' COCO   CLI 版本检查    已发现 {0}/{1}   可更新 {2}' -f $installed.Count,$Rows.Count,$pending.Count)
-    if($wide){Write-Host '    工具                本机版本             最新发布             来源      状态' -ForegroundColor DarkGray}
+    Write-Host ([Coco.L]::Pick(' COCO   CLI 版本检查    已发现 {0}/{1}   可更新 {2}',' COCO   CLI versions    Found {0}/{1}   Updates {2}') -f $installed.Count,$Rows.Count,$pending.Count)
+    if($wide){Write-Host ([Coco.L]::Pick('    工具                本机版本             最新发布             来源      状态','    Tool                Installed            Latest               Source    Status')) -ForegroundColor DarkGray}
     foreach($r in $installed){
         $local=if($r.Current){$r.Current}else{'?'}
         $remote=if($r.Latest){$r.Latest}else{'?'}
         $color=if($r.Ready){'Yellow'}elseif($r.State -eq '已是最新'){'Gray'}else{'Cyan'}
         if($wide){
-            Write-Host (' {0}  {1,-18}  {2,-19}  {3,-19}  {4,-8}  {5}' -f $r.Key,$r.Name,$local,$remote,$r.Source,$r.State) -ForegroundColor $color
+            Write-Host (' {0}  {1,-18}  {2,-19}  {3,-19}  {4,-8}  {5}' -f $r.Key,$r.Name,$local,$remote,$r.Source,([Coco.L]::T($r.State))) -ForegroundColor $color
         } else {
-            Write-Host (" $($r.Name)  $($r.Source)  $($r.State)"+[Environment]::NewLine+" $local -> $remote") -ForegroundColor $color
+            Write-Host (" $($r.Name)  $($r.Source)  $([Coco.L]::T($r.State))"+[Environment]::NewLine+" $local -> $remote") -ForegroundColor $color
         }
     }
     if($installed.Count -lt $Rows.Count){
         $missing=@($Rows | Where-Object {!$_.Path} | ForEach-Object {$_.Name})
-        if($Mode -eq 'Check'){Write-Host (" 未发现，跳过  "+($missing -join ' / ')) -ForegroundColor DarkGray}
-        else {Write-Host (" 已跳过 "+$missing.Count+" 个未发现的工具") -ForegroundColor DarkGray}
+        if($Mode -eq 'Check'){Write-Host ([Coco.L]::Pick(' 未发现，跳过  ',' Skipped (missing)  ')+($missing -join ' / ')) -ForegroundColor DarkGray}
+        else {Write-Host ([Coco.L]::Pick(' 已跳过 {0} 个未发现的工具',' Skipped {0} missing tools') -f $missing.Count) -ForegroundColor DarkGray}
     }
 }
 
 function Show-CliUpdates {
-    if($Mode -in 'Startup','Review'){Write-Host ' COCO   正在检查已安装的 CLI…' -ForegroundColor Gray}
+    if($Mode -in 'Startup','Review'){Write-Host ([Coco.L]::Pick(' COCO   正在检查已安装的 CLI…',' COCO   Checking installed tools…')) -ForegroundColor Gray}
     $rows=Get-CliInventory
     if($Mode -eq 'Inventory'){
         $view=@($rows | Select-Object Key,Name,Current,Latest,Source,State,Ready)
@@ -359,23 +360,23 @@ function Show-CliUpdates {
     Write-CliReport $rows
     if($pending.Count){
         if($Mode -eq 'Startup'){
-            Write-Host ' U 批量更新    其他键进入图鉴'
+            Write-Host ([Coco.L]::Pick(' U 批量更新    其他键进入图鉴',' U Review updates    Any other key opens the gallery'))
             if([Console]::ReadKey($true).Key -ne 'U'){return}
         }
-        Write-Host (' 将更新  '+(($pending | ForEach-Object {$_.Name+' '+$_.Latest}) -join ' / ')) -ForegroundColor Yellow
-        Write-Host ' 请先退出相关工具。按 Y 确认更新，其他键取消。'
+        Write-Host ([Coco.L]::Pick(' 将更新  ',' Pending updates  ')+(($pending | ForEach-Object {$_.Name+' '+$_.Latest}) -join ' / ')) -ForegroundColor Yellow
+        Write-Host ([Coco.L]::Pick(' 请先退出相关工具。按 Y 确认更新，其他键取消。',' Close the tools first. Press Y to install. Any other key cancels.'))
         if([Console]::ReadKey($true).Key -ne 'Y'){return}
         $lock=New-Object Threading.Mutex($false,'Local\COCO.CliUpdates')
         try {
             try {$held=$lock.WaitOne(0)} catch [Threading.AbandonedMutexException] {$held=$true}
-            if(!$held){Write-Host ' 已有更新正在进行。'}
+            if(!$held){Write-Host ([Coco.L]::Pick(' 已有更新正在进行。',' Another update is running.'))}
             else {
                 foreach($row in $pending){
                     Write-Host (" $($row.Name)  $($row.Current) -> $($row.Latest)  ") -NoNewline
-                    try {Install-CliUpdate $row;Write-Host '完成，已核对版本' -ForegroundColor Green}
+                    try {Install-CliUpdate $row;Write-Host ([Coco.L]::Pick('完成，已核对版本','Updated and verified')) -ForegroundColor Green}
                     catch {
-                        $reason=if($_.Exception -is [System.Management.Automation.RuntimeException]){$_.Exception.Message}else{'请检查网络、文件占用和安装权限'}
-                        Write-Host ("失败  "+$reason) -ForegroundColor Red
+                        $reason=if($_.Exception -is [System.Management.Automation.RuntimeException]){[Coco.L]::T($_.Exception.Message)}else{[Coco.L]::Pick('请检查网络、文件占用和安装权限','Check network access, file locks and install permissions.')}
+                        Write-Host ([Coco.L]::T('失败')+'  '+$reason) -ForegroundColor Red
                     }
                 }
             }
@@ -384,14 +385,14 @@ function Show-CliUpdates {
             $lock.Dispose()
         }
     }
-    Write-Host ' 按任意键返回 COCO'
+    Write-Host ([Coco.L]::Pick(' 按任意键返回 COCO',' Press any key to return to COCO'))
     [void][Console]::ReadKey($true)
 }
 
 $node=Find-CliPath 'node.exe'
 $uv=Find-CliPath 'uv.exe'
 $npmCli=if($node){Join-Path (Split-Path $node) 'node_modules\npm\bin\npm-cli.js'}
-try {$npmRoot=Get-NpmRoot} catch {$npmRoot=$null; if($Mode -ne 'Inventory'){Write-Warning '无法核对 npm 全局目录，跳过 npm 更新。'}}
+try {$npmRoot=Get-NpmRoot} catch {$npmRoot=$null; if($Mode -ne 'Inventory'){Write-Warning ([Coco.L]::Pick('无法核对 npm 全局目录，跳过 npm 更新。','Could not verify the global npm folder. Skipping npm updates.'))}}
 $client=New-Object Net.Http.HttpClient
 $client.DefaultRequestHeaders.UserAgent.ParseAdd('COCO-CLI/1.0')
 $client.Timeout=[TimeSpan]::FromSeconds(8)

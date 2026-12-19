@@ -1,10 +1,6 @@
-namespace Coco {
+﻿namespace Coco {
     using System;
     using System.Collections.Generic;
-    using System.Text;
-    using System.Diagnostics;
-    using System.Threading;
-    using System.Runtime.InteropServices;
 
     public sealed class Office {
         public const int FPS=12;
@@ -27,7 +23,7 @@ namespace Coco {
             cast=demo;
             if (entry=="team") {
                 if(employees.Count>0) {cast=employees; auto=false;}
-                else hint=album?"名册为空，显示全员工位照":"名册为空，显示全员动作";
+                else hint=album?L.T("名册为空，显示全员工位照"):L.T("名册为空，显示全员动作");
             } else if(entry.Length==1) {
                 int at=demo.FindIndex(p=>p.Key==char.ToUpperInvariant(entry[0]));
                 if(at>=0) {focus=at; zoom=true; auto=false;}
@@ -79,7 +75,7 @@ namespace Coco {
                 case ConsoleKey.A:
                     if(!album) auto=!auto; pinned=-1; break;
                 case ConsoleKey.M:
-                    if(employees.Count==0) {hint="名册为空"; break;}
+                    if(employees.Count==0) {hint=L.T("名册为空"); break;}
                     cast=Demo?employees:demo;
                     focus=frame=phase=0; pinned=-1; auto=Demo&&!album; zoom=false;
                     break;
@@ -111,14 +107,18 @@ namespace Coco {
             return true;
         }
 
-        internal Screen Render(int width,int height) {
+        internal Screen Render(int width,int height) {return RenderView(width,height,null,null).Screen;}
+        internal Board RenderView(int width,int height,Action<string> input,Action<string[]> more) {
             int cols=Math.Min(width,190), rows=Math.Min(height,70);
             if(cols<38 || rows<14) {
                 var tiny=new Screen(Math.Max(1,cols),Math.Max(1,rows));
                 if(cols>=20) tiny.Write(0,0,"COCO : 39 x 14 min",Screen.Focus,Screen.Night);
-                return tiny;
+                var small=new Board(tiny,input);
+                if(input!=null)small.Hot(0,0,cols,1,()=>input("Q"));
+                return small;
             }
             var view=new Screen(cols,rows);
+            var board=new Board(view,input,more);
             int nx=zoom || cols<78 ? 1:2;
             int ny=zoom || rows<28 ? 1:2;
             twoColumns=nx==2;
@@ -132,14 +132,15 @@ namespace Coco {
             int top=1+(rows-2-ny*level)/2;
 
             view.Fill(0,0,cols,1,Screen.Panel);
-            view.Write(1,0," COCO ",Screen.Night,Screen.Focus);
+            board.Tag(1,0,"COCO",UI.Red);
             string page=(first/capacity+1)+"/"+((cast.Count+capacity-1)/capacity);
-            string title=(album ? (Demo?"工位图鉴":"在职工位") : (Demo?"动作演示":"名册演示"))+"  "+page;
-            view.Write(9,0,title,Screen.White,Screen.Panel);
-            string state=album?"工位照":paused?"暂停":auto?"自动巡场":pinned>=0?"动作锁定":"手动巡场";
-            view.Write(cols-10,0,state,Screen.Secondary,Screen.Panel);
-            if(cols>=76 && hint.Length>0)
-                view.Write((cols-Screen.Length(hint))/2,0,hint,Screen.Gray,Screen.Panel);
+            string title=(album ? (Demo?L.T("工位图鉴"):L.T("在职工位")) : (Demo?L.T("动作演示"):L.T("名册演示")))+"  "+page;
+            board.Heading(9,0,cols-21,title);
+            if(input!=null){board.Hot(0,0,8,1,()=>input("Q"));board.Hot(8,0,cols-20,1,()=>input("M"));}
+            string state=album?L.T("工位照"):paused?L.T("暂停"):auto?L.T("自动巡场"):pinned>=0?L.T("动作锁定"):L.T("手动巡场");
+            board.Right(cols-12,0,11,state,Screen.Secondary,Screen.Panel);
+            if(input!=null && !album)board.Hot(cols-12,0,12,1,()=>input("Space"));
+            if(cols>=76 && hint.Length>0)board.Center(34,0,cols-48,hint,Screen.Gray,Screen.Panel);
 
             for(int i=0;i<capacity;i++) {
                 int index=i+first, sx=left+(i%nx)*sw*scale, sy=top+i/nx*level;
@@ -151,10 +152,15 @@ namespace Coco {
                     amenity.BreakRoom(frame,coffee);
                     view.Blit(amenity,sx,sy+pad,scale);
                     view.Fill(sx,ty,available,1,Screen.Panel);
-                    view.Write(sx+2,ty,coffee?"咖啡角":"休息区",Screen.Gray,Screen.Panel);
+                    view.Write(sx+2,ty,coffee?L.T("咖啡角"):L.T("休息区"),Screen.Gray,Screen.Panel);
                     continue;
                 }
                 Actor who=cast[index];
+                if(input!=null){
+                    string key=(i+1).ToString();
+                    board.Hot(sx,sy,available,level,()=>{if(!zoom)input(key);input("Z");});
+                    board.Hot(sx,ty,available,1,()=>input(key));
+                }
                 bool paired=nx==2 && (i^1)<count;
                 var scene=new Scene(sw,sh,who,index,zoom?flipSolo:i%nx==1,paired);
                 if (album) {
@@ -170,85 +176,69 @@ namespace Coco {
                 bool selected=index==focus;
                 int bg=selected?Screen.Selected:Screen.Panel;
                 view.Fill(sx,ty,available,1,bg);
-                view.Write(sx+1,ty," "+(i+1)+" ",Screen.Night,selected?Screen.Focus:Screen.Gray);
+                board.Tag(sx+1,ty,(i+1).ToString(),selected?UI.Red:UI.Field,selected?UI.On:UI.Hint);
                 string name=Demo ? who.Name : "#"+who.Number+" "+who.Name;
                 string person=Demo ? who.Nick : Actor.Traits[who.Style];
-                if(Screen.Length(name)+Screen.Length(person)+21<=available) name+="  "+person;
-                view.Write(sx+5,ty,name,Screen.White,bg);
                 string verb=album ? who.Role : Scene.Actions[ActionAt(index)];
-                view.Write(sx+available-2-Screen.Length(verb),ty,verb,selected?Screen.Focus:Screen.Secondary,bg);
+                int n=Math.Min(available-13,Screen.Length(verb));
+                if(Screen.Length(name)+Screen.Length(person)+n+11<=available)name+="  "+person;
+                board.Text(sx+5,ty,available-n-8,name,UI.Text,bg,selected);
+                board.Right(sx+available-2-n,ty,n,verb,selected?Screen.Focus:Screen.Secondary,bg);
+                if(!album && input!=null){string slot=(i+1).ToString();board.Hot(sx+available-n-2,ty,n+1,1,()=>{if(index!=focus)input(slot);input("J");});}
             }
-            string help=cols>=100 ?
-                "1-4 选座   左右 翻页   上下 换动作   Enter 放大   空格 暂停   A 自动   M 切换花名册   Q 返回" :
-                cols>=72 ? "Tab 选座   P/N 翻页   J/K 动作   Z 放大   空格 暂停   M 名册   Q 返回":
-                "Tab选座 P/N翻页 J/K动作 Z放大 Q退";
-            if(paused) help=cols>=72 ?
-                "空格 继续    . 逐帧    R 重播选中动作    J/K 换动作    Z 放大    Q 返回" :
-                "空格继续 .逐帧 R重播 J/K动作 Q退";
-            if(album) help=cols>=72 ? "1-4 选座    左右 翻页    Enter 放大    M 切换花名册    Q 返回" :
-                "Tab选座 P/N翻页 Z放大 M名册 Q退";
-            view.Write((cols-Screen.Length(help))/2,rows-1,help,Screen.Gray,Screen.Night);
-            return view;
+            var controls=new List<string>{
+                "Q",L.Pick("返回","Back"),"P",L.Pick("上页","Prev"),"N",L.Pick("下页","Next")
+            };
+            if(!album)controls.AddRange(new[]{
+                "Space",paused?L.Pick("继续","Play"):L.Pick("暂停","Pause"),
+                "J",L.Pick("下一动作","Next move"),"K",L.Pick("上一动作","Prev move")});
+            controls.AddRange(new[]{"Z",zoom?L.Pick("总览","Grid"):L.Pick("放大","Zoom"),
+                "M",Demo?L.Pick("花名册","Staff"):L.Pick("全员","All"),"Tab",L.Pick("选座","Select")});
+            if(!album)controls.AddRange(new[]{"A",L.Pick("自动巡场","Auto tour"),".",L.Pick("逐帧","Step"),"R",L.Pick("重播","Replay")});
+            board.Keys(1,rows-1,cols-2,Screen.Night,controls.ToArray());
+            return board;
         }
-
-        [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int id);
-        [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr handle,out uint value);
-        [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr handle,uint value);
-
+        internal bool Key(string k){
+            if(k=="Esc" || k=="Q" || k=="Ctrl+C")return false;
+            ConsoleKey code;
+            string name=k=="Space"?"Spacebar":k=="."?"OemPeriod":k=="Left"||k=="Right"||k=="Up"||k=="Down"?k+"Arrow":
+                k.Length==1 && char.IsDigit(k[0])?"D"+k:k;
+            return !Enum.TryParse(name,true,out code) || Input(code);
+        }
         public static void Run(string root,string home,string entry,bool photos) {
-            if(Console.IsInputRedirected || Console.IsOutputRedirected)
-                throw new InvalidOperationException("请在交互式 CMD 窗口打开办公室。");
-            var office=new Office(root,home,entry??"",photos);
-            var writer=new Painter();
-            var handle=GetStdHandle(-11);
-            uint mode;
-            if(!GetConsoleMode(handle,out mode) || !SetConsoleMode(handle,mode|4))
-                throw new InvalidOperationException("请使用 Windows Terminal 的命令提示符。");
-            var original=Console.OutputEncoding;
-            bool nested=entry!=null && entry.Length>0;
-            bool control=Console.TreatControlCAsInput;
-            try {
-                Console.OutputEncoding=new UTF8Encoding(false);
-                Console.TreatControlCAsInput=true;
-                Console.Write((nested?"":"\x1b[?1049h")+"\x1b[?25l");
-                if (office.album) {
-                    while (true) {
-                        Console.Write(writer.Diff(office.Render(Console.WindowWidth-1,Console.WindowHeight)));
-                        var key=Console.ReadKey(true);
-                        if(key.KeyChar==3 || !office.Input(key.Key)) return;
-                    }
+            Run(root,home,entry,photos,false);
+        }
+        internal static void Run(string root,string home,string entry,bool photos,bool nested) {
+            using(var terminal=new Terminal(nested))
+                terminal.Run(new ViewingRoom(new Office(root,home,entry??"",photos)));
+        }
+        sealed class ViewingRoom : IConsoleView {
+            readonly Office office;
+            Commands menu;
+            int height;
+            public ViewingRoom(Office source){office=source;}
+            public bool Done {get;private set;}
+            public bool Animated {get{return !office.album && !office.paused && menu==null;}}
+            public int TickDelay {get{return 200;}}
+            public int Revision {get{return 0;}}
+            public bool Tick(){return false;}
+            public void Click(Board view,int x,int y){view.Click(x,y);}
+            public void Wheel(int x,int direction){Input(menu==null?direction>0?"N":"P":direction>0?"Down":"Up");}
+            public void Input(string k,string text=""){
+                if(menu!=null){
+                    var action=menu.Key(k,height);
+                    if(action==null)return;
+                    menu=null;
+                    if(k=="Esc" || k=="Ctrl+C")return;
+                    k=action;
                 }
-                var clock=Stopwatch.StartNew();
-                long next=1000/FPS;
-                int width=0,height=0;
-                bool dirty=true;
-                while (true) {
-                    while(Console.KeyAvailable) {
-                        var key=Console.ReadKey(true);
-                        if(key.KeyChar==3 || !office.Input(key.Key)) return;
-                        if(!office.paused) next=clock.ElapsedMilliseconds+1000/FPS;
-                        dirty=true;
-                    }
-                    long now=clock.ElapsedMilliseconds;
-                    if(now>=next && !office.paused) {
-                        office.Tick();
-                        next=Math.Max(now+1,next+1000/FPS);
-                        dirty=true;
-                    }
-                    int cols=Console.WindowWidth-1, rows=Console.WindowHeight;
-                    if(dirty || cols!=width || rows!=height) {
-                        width=cols; height=rows;
-                        string diff=writer.Diff(office.Render(width,height));
-                        if(diff.Length>0) Console.Write(diff);
-                        dirty=false;
-                    }
-                    Thread.Sleep(office.paused?40:12);
-                }
-            } finally {
-                Console.Write("\x1b[0m"+(nested?"":"\x1b[?25h\x1b[?1049l"));
-                Console.TreatControlCAsInput=control;
-                Console.OutputEncoding=original;
-                SetConsoleMode(handle,mode);
+                Done=!office.Key(k);
+            }
+            public Board Render(int cols,int rows,int tick){
+                height=rows;
+                if(menu!=null && cols>=38 && rows>=14)return menu.Draw(cols,rows,k=>Input(k));
+                if(Animated)office.Tick();
+                return office.RenderView(cols,rows,k=>Input(k),pairs=>menu=new Commands(L.Pick("工位操作","Desk controls"),pairs));
             }
         }
     }

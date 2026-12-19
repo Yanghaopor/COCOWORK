@@ -1,4 +1,4 @@
-namespace Coco {
+﻿namespace Coco {
     using System;
     using System.Collections.Generic;
     using System.Text;
@@ -6,14 +6,15 @@ namespace Coco {
     internal sealed class Label {
         public int X,Y,Color,Back;
         public string Value;
+        public bool Bold;
     }
 
     internal sealed class Screen {
         public readonly int Width,Height;
         public readonly int[,] Pixels;
         public readonly List<Label> Text = new List<Label>();
-        public const int Night=0x101010, Panel=0x1B1B1B, Selected=0x333333,
-            Gray=0xA0A0A0, White=0xDEDEDE, Focus=0xF9F9F9, Secondary=0xBFBFBF;
+        public const int Night=UI.Canvas, Panel=UI.Panel, Selected=UI.Selected,
+            Gray=UI.Dim, Focus=UI.Text, Secondary=UI.Hint;
 
         public Screen(int width,int height) {
             Width=width; Height=height;
@@ -45,10 +46,10 @@ namespace Coco {
             }
             return length;
         }
-        public void Write(int x,int y,string value,int fg,int bg) {
+        public void Write(int x,int y,string value,int fg,int bg,bool bold=false) {
             if (x<0 || y<0 || y>=Height || x+Length(value)>Width)
                 throw new ArgumentOutOfRangeException("value",value);
-            Text.Add(new Label{X=x,Y=y,Color=fg,Back=bg,Value=value});
+            Text.Add(new Label{X=x,Y=y,Color=fg,Back=bg,Value=value,Bold=bold});
         }
 
         public void Blit(Scene scene,int left,int top,int scale) {
@@ -84,8 +85,28 @@ namespace Coco {
                 if(i==previous.Text.Count || j==screen.Text.Count)
                     return i==previous.Text.Count && j==screen.Text.Count;
                 var a=previous.Text[i++]; var b=screen.Text[j++];
-                if(a.X!=b.X || a.Value!=b.Value || a.Color!=b.Color || a.Back!=b.Back) return false;
+                if(a.X!=b.X || a.Value!=b.Value || a.Color!=b.Color || a.Back!=b.Back || a.Bold!=b.Bold) return false;
             }
+        }
+
+        // A printable ANSI stream never clears or repositions the user's terminal.
+        public string Print(Screen screen){
+            var result=new StringBuilder();
+            for(int y=0;y<screen.Height;y++){
+                int fg=-1,bg=-1;
+                var labels=screen.Text.FindAll(item=>item.Y==y);
+                for(int x=0;x<screen.Width;){
+                    var label=labels.Find(item=>item.X==x);
+                    int a=label==null?screen.Pixels[y*2,x]:label.Color;
+                    int b=label==null?screen.Pixels[y*2+1,x]:label.Back;
+                    if(bg!=b){result.Append("\x1b[48;2;").Append(Color(b));bg=b;}
+                    if(fg!=a && a!=b){result.Append("\x1b[38;2;").Append(Color(a));fg=a;}
+                    if(label==null){result.Append(a==b?' ':'▀');x++;}
+                    else {result.Append(label.Value);x+=Math.Max(1,Screen.Length(label.Value));}
+                }
+                result.AppendLine("\x1b[0m");
+            }
+            return result.ToString();
         }
 
         public string Diff(Screen screen) {
@@ -113,8 +134,10 @@ namespace Coco {
                 }
                 if(!painted) continue;
                 foreach(var label in screen.Text) if(label.Y==row) {
+                    if(label.Bold)result.Append("\x1b[1m");
                     result.Append("\x1b[").Append(label.X+1).Append("G\x1b[48;2;").Append(Color(label.Back))
                         .Append("\x1b[38;2;").Append(Color(label.Color)).Append(label.Value);
+                    if(label.Bold)result.Append("\x1b[22m");
                 }
             }
             previous=screen;

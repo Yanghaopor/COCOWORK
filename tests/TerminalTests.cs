@@ -15,7 +15,7 @@
         }
         static void Expect(bool ok,string name){if(!ok)throw new InvalidOperationException(name);}
         static string Text(Board view){return string.Join("\n",view.Screen.Text.Select(l=>l.Value));}
-        static void Check(Board board,string state){
+        internal static void Check(Board board,string state){
             var s=board.Screen;
             foreach(var group in s.Text.GroupBy(l=>l.Y)){
                 int x=0;

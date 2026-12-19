@@ -10,6 +10,11 @@
         public int Index,Max;
         public bool Multi,Folder,Flag,File;
         public Action Changed;
+        public Field Engine;
+        public string Caption {get{return Options==null?Text:Option(Index);}}
+        public string Option(int index){
+            return Options==AgentRun.Engines || Options==Company.WorkKinds?L.T(Options[index]):Options[index];
+        }
         public int Id {get{return Ids[Index];}}
         public bool On {get{return Index==1;}}
         public string Display {get{return Options==null?Text:Options[Index];}}
@@ -25,22 +30,23 @@
         public bool Picking;
         public int Pick;
         public EditBuffer Edit;
-        public Action Submit,Preview;
+        public Action Submit,Preview,CreateTask;
+        public Sheet Parent;
         public Field Active {get{return Fields[At];}}
         public Sheet(string title,string button,string note=""){Title=title;Button=button;Note=note;}
         public Field Text(string label,string data,int max,bool multi=false,string note=""){
             var f=new Field{Label=label,Text=data,Max=max,Multi=multi,Note=note};Fields.Add(f);return f;
         }
         public Field Choice(string label,string[] options,int index=0,string note=""){
-            Company.Require(options.Length>0,"没有可选项。");
+            Company.Require(options.Length>0,L.T("没有可选项。"));
             var f=new Field{Label=label,Options=options,Index=Math.Max(index,0),Note=note};Fields.Add(f);return f;
         }
         public Field Flag(string label,bool on,string note=""){
-            var f=Choice(label,new[]{"关闭","开启"},on?1:0,note);f.Flag=true;return f;
+            var f=Choice(label,new[]{L.T("关闭"),L.T("开启")},on?1:0,note);f.Flag=true;return f;
         }
         public Field Person(string label,IEnumerable<Employee> choices,int initial){
             var list=choices.ToList();
-            Company.Require(list.Count>0,"请先招聘员工。");
+            Company.Require(list.Count>0,L.T("请先招聘员工。"));
             var f=Choice(label,list.Select(p=>p.ToString()).ToArray(),list.FindIndex(p=>p.Id==initial));
             f.Ids=list.Select(p=>p.Id).ToArray();return f;
         }
@@ -50,14 +56,19 @@
         static bool AcceptKey(string k){return k=="F2" || k=="Ctrl+S" || k=="Ctrl+Enter";}
         void EditField(){
             var f=form.Active;
+            if(f.Engine!=null){LoadModels();return;}
             if(f.Flag){f.Select(f.Index+1);return;}
             if(f.Options!=null){form.Picking=true;form.Pick=f.Index;}
             else form.Edit=new EditBuffer(f.Text,f.Multi,f.Max);
         }
         void FormKey(string k,string text){
             var d=form;var f=d.Active;
+            if(models!=null){ModelKey(k);return;}
             if(d.Edit!=null){
                 if(k=="Esc"){d.Edit=null;return;}
+                if(k=="F6" && d.CreateTask!=null){
+                    f.Text=d.Edit.Value;d.CreateTask();return;
+                }
                 if(AcceptKey(k) || k=="Enter" && !d.Edit.Multi || k=="Tab"){
                     f.Text=d.Edit.Value;d.Edit=null;
                     if(k=="Tab")d.At=(d.At+1)%d.Fields.Count;
@@ -76,7 +87,9 @@
                 if(k=="End")d.Pick=count-1;
                 return;
             }
-            if(k=="Esc"){form=null;return;}
+            if(k=="Esc"){form=d.Parent;return;}
+            if(k=="F6" && d.CreateTask!=null){d.CreateTask();return;}
+            if(k=="M" && f.Engine!=null){ModelKey(k);return;}
             if(k=="T" && d.Preview!=null){d.Preview();return;}
             if(AcceptKey(k)){
                 d.Submit();
@@ -92,59 +105,75 @@
             if(k=="Down" || k=="Tab")d.At=(d.At+1)%d.Fields.Count;
             if(k=="Home")d.At=0;
             if(k=="End")d.At=d.Fields.Count-1;
-            if(k=="Ctrl+V" && f.Options==null){EditField();d.Edit.Key("Ctrl+A","");d.Edit.Key(k,text);}
+            if(k=="Ctrl+V" && f.Options==null){d.Edit=new EditBuffer(f.Text,f.Multi,f.Max);d.Edit.Key("Ctrl+A","");d.Edit.Key(k,text);}
         }
         void ShowForm(){
+            if(models!=null){ShowModels();return;}
             var d=form;var f=d.Active;
             int w=Math.Min(width-4,102),x=(width-w)/2;
             if(d.Picking){
-                b.Text(x+1,top,w-12,f.Label,UI.Peach);
+                b.Heading(x+1,top,w-12,f.Label,UI.Accent);
                 b.Right(x+w-11,top,10,(d.Pick+1)+"/"+f.Options.Length);
                 int count=f.Options.Length,h=Math.Max(1,end-top-2);
                 int start=UI.Limit(d.Pick-h/2,0,count-h);
-                b.Fill(x,top+2,w,h,UI.Side);
+                b.Fill(x,top+2,w,h,UI.Panel);
                 for(int i=0;i<h && start+i<count;i++){
                     int j=start+i,y=top+2+i;
-                    if(j==d.Pick)b.Fill(x,y,w,1,UI.Hover);
-                    b.Text(x+2,y,w-4,(j==d.Pick?">  ":"   ")+f.Options[j],j==d.Pick?UI.Peach:UI.Text);
+                    b.Option(x,y,w,j,f.Option(j),j==d.Pick,j==f.Index);
                     b.Hot(x,y,w,1,()=>{d.Pick=j;Input("Enter");});
                 }
-                b.Scroll(x+w-1,top+2,h,count,start);
-                Hints("Enter","选定","Esc","取消","PgDn","下页","PgUp","上页");return;
+                b.Scroll(x+w-1,top+2,h,count,start,index=>d.Pick=index);
+                Hints("Enter",L.T("选定"),"Esc",L.T("取消"),"PgDn",L.T("下页"),"PgUp",L.T("上页"));return;
             }
             if(d.Edit!=null){
-                b.Text(x+1,top,w-17,f.Label,UI.Peach);
+                b.Heading(x+1,top,w-17,f.Label,UI.Accent);
                 b.Right(x+w-16,top,15,d.Edit.Value.Length+" / "+f.Max);
                 int h=d.Edit.Multi?Math.Max(2,end-top-4):3;
-                d.Edit.Draw(b,x,top+2,w,h,"在此输入"+f.Label);
-                if(top+2+h<end)b.Text(x+1,top+2+h,w-2,f.Note!=""?f.Note:d.Edit.Multi?"Enter 换行，F2 完成编辑后返回表单。":"Enter 完成当前字段，Tab 编辑下一项。",UI.Dim);
-                Hints("F2","完成编辑","Esc","取消","Ctrl+A","全选","Ctrl+V","粘贴","Ctrl+Y","复制");return;
+                d.Edit.Draw(b,x,top+2,w,h,L.T("在此输入")+f.Label);
+                if(top+2+h<end)b.Text(x+1,top+2+h,w-2,f.Note!=""?f.Note:d.Edit.Multi?L.T("Enter 换行，F2 完成编辑后返回表单。"):L.T("Enter 完成当前字段，Tab 编辑下一项。"),UI.Dim);
+                var controls=new List<string>{"F2",L.T("完成编辑")};
+                if(d.CreateTask!=null)controls.AddRange(new[]{"F6",L.Pick("转为任务","Create task")});
+                controls.AddRange(new[]{"Esc",L.T("取消"),"Ctrl+A",L.T("全选"),"Ctrl+V",L.T("粘贴"),"Ctrl+Y",L.T("复制")});
+                Hints(controls.ToArray());return;
             }
             var note=UI.Wrap(f.Note!=""?f.Note:d.Note,w-4).Take(Math.Max(1,Math.Min(4,(end-top)/4))).ToArray();
             int countRows=end-top-note.Length-2;
             int step=countRows>=d.Fields.Count*2 && height>=22?2:1;
             int visible=Math.Max(1,countRows/step);
             d.Top=UI.Limit(d.Top,Math.Max(0,d.At-visible+1),Math.Min(d.At,Math.Max(0,d.Fields.Count-visible)));
-            int col=UI.Limit(d.Fields.Max(a=>UI.Len(a.Label))+5,12,Math.Min(28,w/2));
-            b.Fill(x,top,w,Math.Min(visible,d.Fields.Count)*step,UI.Side);
+            bool numbered=w>=60;
+            int left=numbered?6:2;
+            int col=UI.Limit(d.Fields.Max(a=>UI.Len(a.Label))+left+3,numbered?22:12,Math.Min(32,w/2));
             for(int i=0;i<visible && i+d.Top<d.Fields.Count;i++){
                 int j=i+d.Top,y=top+i*step;
                 var item=d.Fields[j];
                 bool selected=j==d.At;
-                if(selected){b.Fill(x,y,w,1,UI.Hover);b.Text(x+1,y,1,">",UI.Peach);}
-                b.Text(x+3,y,col-4,item.Label,selected?UI.Peach:UI.Hint);
-                string value=UI.One(item.Display);
-                string prefix=item.Flag?(item.On?"[x] ":"[ ] "):item.Options!=null?"‹ ":"";
-                string suffix=item.Options!=null && !item.Flag?" ›":"";
-                b.Text(x+col,y,w-col-2,prefix+(value==""?"未填写":value)+suffix,value==""?UI.Dim:item.Flag && item.On?UI.Mint:UI.Text);
+                if(selected)b.Fill(x,y,col-1,1,UI.Panel);
+                b.Fill(x+col,y,w-col-1,1,selected?UI.Selected:UI.Panel);
+                if(numbered)b.Tag(x,y,(j+1).ToString("00"),selected?UI.Red:UI.Field,selected?UI.On:UI.Dim);
+                else if(selected)b.Fill(x,y,1,1,UI.Red);
+                b.Text(x+left,y,col-left-1,item.Label,selected?UI.Accent:UI.Hint,-1,selected);
+                string value=UI.One(item.Caption);
+                bool picker=item.Options!=null || item.Engine!=null;
+                string prefix=item.Flag?(item.On?"[x] ":"[ ] "):picker?"‹ ":"";
+                string suffix=picker && !item.Flag?" ›":"";
+                bool browse=item.Folder || item.File;
+                b.Text(x+col+2,y,w-col-(browse?13:5),prefix+(value==""?L.T("未填写"):value)+suffix,value==""?UI.Dim:item.Flag && item.On?UI.Success:UI.Text);
                 b.Hot(x,y,w,step,()=>{d.At=j;EditField();});
+                if(browse){
+                    b.Tag(x+w-10,y,L.Pick("浏览","Browse"),UI.Field,UI.Success);
+                    b.Hot(x+w-10,y,9,1,()=>{d.At=j;Input("B");});
+                }
             }
-            b.Scroll(x+w-1,top,visible*step,d.Fields.Count*step,d.Top*step);
-            for(int i=0;i<note.Length;i++)b.Text(x+1,end-note.Length-1+i,w-2,note[i],UI.Hint);
+            b.Scroll(x+w-1,top,visible*step,d.Fields.Count*step,d.Top*step,index=>d.At=index/step);
+            int noteY=Math.Min(top+Math.Min(visible,d.Fields.Count)*step+1,end-note.Length-1);
+            if(step>1)b.Line(x,noteY-1,w-1);
+            for(int i=0;i<note.Length;i++)b.Text(x+1,noteY+i,w-2,note[i],UI.Hint);
             bool folder=f.Folder || f.File;
-            b.Text(x+1,end,w-2,(d.At+1)+" / "+d.Fields.Count+"    上下选择    "+(f.File?"B 浏览文件":folder?"B 浏览目录":f.Flag?"空格切换":f.Options!=null?"左右切换":"Enter 编辑"),UI.Dim);
-            if(folder)Hints("F2",d.Button,"B","浏览","Enter","输入","Esc","返回");
-            else Hints("F2",d.Button,"Enter",f.Options==null?"编辑":"选择","Esc","返回","Tab","下一项");
+            b.Text(x+1,end,w-2,(d.At+1)+" / "+d.Fields.Count+L.T("    上下选择    ")+(f.File?L.T("B 浏览文件"):folder?L.T("B 浏览目录"):f.Flag?L.T("空格切换"):f.Options!=null?L.T("左右切换"):f.Engine!=null?L.Pick("Enter 模型列表","Enter models"):L.T("Enter 编辑")),UI.Dim);
+            if(f.Engine!=null)Hints("F2",d.Button,"Enter",L.Pick("模型列表","Models"),"M",L.Pick("手动输入","Enter ID"),"Esc",L.T("返回"));
+            else if(folder)Hints("F2",d.Button,"B",L.T("浏览"),"Enter",L.T("输入"),"Esc",L.T("返回"));
+            else Hints("F2",d.Button,"Enter",f.Options==null?L.T("编辑"):L.T("选择"),"Esc",L.T("返回"),"Tab",L.T("下一项"));
         }
     }
 }

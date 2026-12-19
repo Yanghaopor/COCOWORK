@@ -1,11 +1,11 @@
-namespace Coco {
+﻿namespace Coco {
     using System;
 
     internal sealed partial class Scene {
         public const int Cycle=48;
         public static readonly string[] Actions = {
-            "写代码","摸鱼","跑测试","同事交流","排查故障","喝咖啡","打瞌睡","审文档",
-            "想点子","发布上线","玩游戏","浇花","开语音会","伸懒腰","吃拉面","庆祝","传纸飞机","打印报告"
+            L.T("写代码"),L.T("摸鱼"),L.T("跑测试"),L.T("同事交流"),L.T("排查故障"),L.T("喝咖啡"),L.T("打瞌睡"),L.T("审文档"),
+            L.T("想点子"),L.T("发布上线"),L.T("玩游戏"),L.T("浇花"),L.T("开语音会"),L.T("伸懒腰"),L.T("吃拉面"),L.T("庆祝"),L.T("传纸飞机"),L.T("打印报告")
         };
         bool Handless { get { return "4578C".IndexOf(actor.Key)>=0; } }
 

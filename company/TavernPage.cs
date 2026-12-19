@@ -23,7 +23,7 @@
         readonly Dictionary<int,string> drafts=new Dictionary<int,string>();
         public void EnterTavern(){
             if(page==9)return;
-            Company.Require(!c.Busy,"有员工正在执行任务。等本轮完成，或按 Z 停止后进入酒馆。");
+            Company.Require(!c.Busy,L.T("有员工正在执行任务。等本轮完成，或按 Z 停止后进入酒馆。"));
             if(tavern==null)tavern=new Tavern(c.Home,c.Catalog);
             page=9;NewScene();
         }
@@ -33,9 +33,9 @@
         void PlayTurn(Turn t,bool manual){
             if(t==null || t.Speaker==0 || Muted)return;
             var r=tavern.Room.Find(t.Speaker);
-            if(r.Voice==VoiceFx.Names.Length-1){if(manual)Toast("该角色已静音。");return;}
+            if(r.Voice==VoiceFx.Names.Length-1){if(manual)Toast(L.T("该角色已静音。"));return;}
             string dialogue=t.Selected.Dialogue();
-            if(dialogue==""){if(manual)Toast("这一条只有动作。");return;}
+            if(dialogue==""){if(manual)Toast(L.T("这一条只有动作。"));return;}
             int n=tavern.Room.Turns.IndexOf(t);
             sound.Speak(r.Actor(t.Selected.Mood),new Posting{Text=dialogue,Channel="聊天",Thread=-1,Id=-1-n},c.Data.VoiceVolume,manual);
         }
@@ -62,13 +62,13 @@
             if(k=="Y"){Copy(string.Join("\r\n\r\n",s.Turns.Select(t=>t.Name+"  "+t.Time+"\r\n"+t.Selected.Text)));return;}
             if(k=="Space" || k=="[" || k=="]"){
                 if(k=="Space" && sound.Active){sound.Stop();return;}
-                Company.Require(!Muted,"已静音，按 0 开启。");
+                Company.Require(!Muted,L.T("已静音，按 0 开启。"));
                 int index=listenAt<0?s.Turns.Count-1:listenAt;
                 if(k=="[")index--;
                 if(k=="]")index++;
                 int step=k=="]"?1:-1;
                 while(index>=0 && index<s.Turns.Count && s.Turns[index].Speaker==0)index+=step;
-                Company.Require(index>=0 && index<s.Turns.Count,"没有更多角色发言。");
+                Company.Require(index>=0 && index<s.Turns.Count,L.T("没有更多角色发言。"));
                 listenAt=index;
                 if(index<stage.Count)roleScroll=Math.Max(0,roleMax-stage[index].Y);
                 PlayTurn(s.Turns[index],true);return;
@@ -76,8 +76,8 @@
             if(k=="PgUp" || k=="PgDn" || k=="Home" || k=="End" || k=="WheelUp" || k=="WheelDown"){
                 roleScroll=UI.Limit(roleMax-Scrolled(roleMax-roleScroll,k),0,roleMax);return;
             }
-            if(k=="J"){Info("场景设定  /  "+s.Title,s.World+"\n\n"+s.Direction+"\n\n"+s.Memo);return;}
-            if(k=="!" && tavern.Problem!=""){Info("回话未完成",tavern.Problem);return;}
+            if(k=="J"){Info(L.T("场景设定  /  ")+s.Title,s.World+"\n\n"+s.Direction+"\n\n"+s.Memo);return;}
+            if(k=="!" && tavern.Problem!=""){Info(L.T("回话未完成"),tavern.Problem);return;}
             tavern.Idle();
             if(k=="N"){StoryForm(true);return;}
             if(k=="G"){StoryForm(false);return;}
@@ -103,18 +103,19 @@
                 writing=new EditBuffer(draft??"",true,12000);return;
             }
             if(k=="E")RoleForm(s.Current);
+            if(k=="L")SwitchModel(s.Current.Id,s.Current);
             if(k=="T")Preview(s.Current.Actor(),s.Current.Voice);
-            if(k=="O")Info("已导出 V2 角色卡  /  Y 复制路径",CharacterCard.Export(c.Home,s.Current));
+            if(k=="O")Info(L.T("已导出 V2 角色卡  /  Y 复制路径"),CharacterCard.Export(c.Home,s.Current));
         }
         void RoleHelp(){
-            Info("RP 酒馆   /   公司派工暂停中",
-                "◆ 进入故事\nEnter 输入发言，Enter 换行，F2 或 Ctrl+Enter 发送。Tab 或上下键换人，输入 @角色名 可点名。K 让角色先接话，Z 停止当前轮。每位接话角色会调用一次模型。\n\n"+
-                "◆ 管理角色\nA 新建角色或参考一名员工    E 编辑角色、模型和音色    T 试听    X 上场或退场\n"+
-                "I 从 JSON / PNG 导入角色卡    O 导出当前角色的 V2 JSON 卡，排除私记与聊天内容。\n\n"+
-                "◆ 剧情与存档\nG 玩家人设、世界、导演提示词和接话人数    J 查看设定    N 新故事    F 换存档\n"+
-                "B 另存分支    R 重写最后一句角色发言    左右键切换这句的候选版本。继续剧情前选定，未选版本不进入后续上下文。\n\n"+
-                "◆ 阅读与声音\nPgUp / PgDn 翻页    Y 复制对话    空格 重听或停止    [ / ] 前后选听    0 静音    - / + 音量\n"+
-                "Esc 回到公司，恢复原派工状态。Q 退出并保留记录。");
+            Info(L.T("RP 酒馆   /   公司派工暂停中"),
+                L.T("◆ 进入故事\nEnter 输入发言，Enter 换行，F2 或 Ctrl+Enter 发送。Tab 或上下键换人，输入 @角色名 可点名。K 让角色先接话，Z 停止当前轮。每位接话角色会调用一次模型。\n\n")+
+                L.T("◆ 管理角色\nA 新建角色或参考一名员工    E 编辑角色、模型和音色    T 试听    X 上场或退场\n")+
+                L.T("I 从 JSON / PNG 导入角色卡    O 导出当前角色的 V2 JSON 卡，排除私记与聊天内容。\n\n")+
+                L.T("◆ 剧情与存档\nG 玩家人设、世界、导演提示词和接话人数    J 查看设定    N 新故事    F 换存档\n")+
+                L.T("B 另存分支    R 重写最后一句角色发言    左右键切换这句的候选版本。继续剧情前选定，未选版本不进入后续上下文。\n\n")+
+                L.T("◆ 阅读与声音\nPgUp / PgDn 翻页    Y 复制对话    空格 重听或停止    [ / ] 前后选听    0 静音    - / + 音量\n")+
+                L.T("Esc 回到公司，恢复原派工状态。Q 退出并保留记录。"));
         }
         void RolePage(){
             var s=tavern.Room;
@@ -123,40 +124,48 @@
             if(rail!=0)CastPane(s,rail);
             int first=top+(height>=23?4:2);
             string title=s.Title;
-            b.Text(x,top+1,w-13,title,UI.Peach);
-            b.Right(x+w-13,top+1,13,"RP  /  酒馆",UI.Gold);
+            b.Text(x,top+1,w-13,title,UI.Accent);
+            b.Right(x+w-13,top+1,13,L.T("RP  /  酒馆"),UI.Accent);
+            b.Hot(x,top+1,w,first-top-1,()=>Input("G"));
             if(first==top+4){
-                b.Text(x,top+2,w,s.World==""?"G 设定世界、玩家与接话规则":s.World,UI.Hint);
+                b.Text(x,top+2,w,s.World==""?L.T("G 设定世界、玩家与接话规则"):s.World,UI.Hint);
                 b.Rule(x,top+3,w);
             }
             int pad=writing!=null?Math.Max(3,Math.Min(6,(end-first)/3)):height>=21?3:2;
             int stop=end-pad;
             Stage(s,x,first,w,Math.Max(1,stop-first));
-            b.Fill(x,stop,w,pad,UI.Side);
+            b.Fill(x,stop,w,pad,UI.Panel);
             if(writing!=null){
-                b.Text(x+1,stop,w-16,s.Player+"  →  "+s.Current.Name,UI.Peach);
+                b.ClearHits();
+                b.Text(x+1,stop,w-16,s.Player+"  →  "+s.Current.Name,UI.Accent);
                 b.Right(x+w-14,stop,13,writing.Value.Length+" / 12000",UI.Dim);
-                writing.Draw(b,x+1,stop+1,w-2,pad-1,"说点什么，或用 *星号* 描写动作…");
-                Hints("F2","发送","Enter","换行","Esc","暂存","Ctrl+V","粘贴");return;
+                writing.Draw(b,x+1,stop+1,w-2,pad-1,L.T("说点什么，或用 *星号* 描写动作…"));
+                Hints("F2",L.T("发送"),"Enter",L.T("换行"),"Esc",L.T("暂存"),"Ctrl+V",L.T("粘贴"));return;
             }
             int ty=stop+(pad==3?1:0);
             if(tavern.Busy){
-                b.Text(x+1,ty,w-14,tavern.Speaker.Name+" 正在接话"+new string('.',1+frame/4%3)+"   "+(int)turnTime.Elapsed.TotalSeconds+"s",UI.Mint);
-                b.Tag(x+w-11,ty,"Z 停止",UI.Warm,UI.Peach,"Z");
+                b.Text(x+1,ty,w-14,tavern.Speaker.Name+L.T(" 正在接话")+new string('.',1+frame/4%3)+"   "+(int)turnTime.Elapsed.TotalSeconds+"s",UI.Success);
+                b.Tag(x+w-11,ty,L.T("Z 停止"),UI.Alert,UI.Accent,"Z");
             }else if(s.Current==null){
-                b.Center(x,ty,w,"A 添加角色    I 导入角色卡",UI.Peach);
+                b.Tag(x+1,ty,L.Pick("A 添加角色","A Add role"),UI.Selected,UI.Accent,"A");
+                b.Tag(x+w/2,ty,L.Pick("I 导入角色卡","I Import"),UI.Selected,UI.Accent,"I");
             }else{
-                string mode=s.Replies>1 && w>=48?"  ·  最多 "+s.Replies+" 人":"";
+                string mode=s.Replies>1 && w>=48?L.T("  ·  最多 ")+s.Replies+L.T(" 人"):"";
                 b.Text(x+2,ty,w-19,s.Player+"  →  "+s.Current.Name+mode,UI.Hint);
-                b.Tag(x+w-16,ty,"Enter 发言",UI.Peach,UI.On,"Enter");
+                b.Tag(x+w-16,ty,L.T("Enter 发言"),UI.Red,UI.On,"Enter");
                 b.Hot(x,stop,w,pad,()=>Input("Enter"));
             }
-            if(tavern.Problem!="")b.Text(x,end,w,"! 详情   K 接话   "+tavern.Problem,UI.Rose);
-            else if(s.Last!=null && s.Last.Takes.Count>1)
-                b.Text(x,end,w,"← / → 候选回话    "+(s.Last.Choice+1)+" / "+s.Last.Takes.Count,UI.Mint);
-            else b.Text(x,end,w,w>=56?"Tab 换人    K 接话    R 重写    PgUp 翻页    Esc 返回公司":
-                w>=44?"Tab 换人   K 接话   R 重写   Esc 返回公司":"Tab 换人  K 接话  R 重写  Esc 返回",UI.Dim);
-            Hints("A","角色","E","编辑","I","导入","G","场景","N","新故事","F","存档","B","分支","Space","重听","Esc","返回");
+            if(tavern.Problem!=""){
+                b.Tag(x,end,L.Pick("! 详情","! Details"),UI.Alert,UI.Danger,"!");
+                b.Tag(x+12,end,L.Pick("K 接话","K Continue"),UI.Selected,UI.Accent,"K");
+                b.Text(x+25,end,w-25,tavern.Problem,UI.Danger);
+            }else if(s.Last!=null && s.Last.Takes.Count>1){
+                b.Tag(x,end,"←",UI.Selected,UI.Success,"Left");
+                b.Text(x+5,end,10,(s.Last.Choice+1)+" / "+s.Last.Takes.Count,UI.Success);
+                b.Tag(x+16,end,"→",UI.Selected,UI.Success,"Right");
+                b.Tag(x+21,end,L.Pick("R 重写","R Reroll"),UI.Selected,UI.Accent,"R");
+            }else b.Keys(x,end,w,UI.Canvas,"Tab",L.Pick("换人","Next role"),"K",L.Pick("接话","Continue"),"R",L.Pick("重写","Reroll"),"Esc",L.Pick("返回公司","Office"));
+            Hints("A",L.T("角色"),"E",L.T("编辑"),"I",L.T("导入"),"G",L.T("场景"),"N",L.T("新故事"),"F",L.T("存档"),"B",L.T("分支"),"Space",L.T("重听"),"Esc",L.T("返回"));
         }
         void ArrangeStage(Story s,int w){
             // Only the final turn can be swiped. Reflow that turn or append new
@@ -192,9 +201,9 @@
                     bool talking=sound.Active && sound.Message==-1-i;
                     int tone=UI.Tone(t.Speaker);
                     if(row>=y){
-                        b.Text(x+2,row,w-19,t.Name+(t.Opening?"    开场白":""),tone);
-                        string status=t.Speaker==0?"我   "+UI.Clock(t.Time):t.Selected.Mood+"   "+UI.Clock(t.Time);
-                        b.Right(x+w-16,row,14,talking?sound.Meter:status,talking?UI.Mint:UI.Dim);
+                        b.Text(x+2,row,w-19,t.Name+(t.Opening?L.T("    开场白"):""),tone);
+                        string status=t.Speaker==0?L.T("我   ")+UI.Clock(t.Time):L.T(t.Selected.Mood)+"   "+UI.Clock(t.Time);
+                        b.Right(x+w-16,row,14,talking?sound.Meter:status,talking?UI.Success:UI.Dim);
                     }
                     for(int j=Math.Max(0,y-row-1);j<lines.Length && row+1+j<y+h;j++){
                         int at=row+1+j;
@@ -207,14 +216,14 @@
                         ()=>{listenAt=chosen;PlayTurn(t,true);});
                 }
             }
-            if(s.Turns.Count==0)b.Center(x,y+h/2,w,s.Current==null?"还没有角色，先邀请一位。":"按 Enter 开场，或按 K 让角色先说。",UI.Hint);
-            b.Scroll(x+w-1,y,h,stageRows,skip);
+            if(s.Turns.Count==0)b.Center(x,y+h/2,w,s.Current==null?L.T("还没有角色，先邀请一位。"):L.T("按 Enter 开场，或按 K 让角色先说。"),UI.Hint);
+            b.Scroll(x+w-1,y,h,stageRows,skip,index=>roleScroll=Math.Max(0,roleMax-index));
         }
         void CastPane(Story s,int w){
             int h=end-top;
-            b.Fill(0,top,w,h,UI.Side);
-            b.Text(2,top+1,w-12,(w<30?"酒馆  ":"酒馆  /  ")+(tavern.Book.Index+1)+"/"+tavern.Book.Stories.Count,UI.Peach);
-            b.Right(w-10,top+1,8,"F 存档",UI.Hint);
+            b.Fill(0,top,w,h,UI.Panel);
+            b.Text(2,top+1,w-12,(w<30?L.T("酒馆  "):L.T("酒馆  /  "))+(tavern.Book.Index+1)+"/"+tavern.Book.Stories.Count,UI.Accent);
+            b.Right(w-10,top+1,8,L.T("F 存档"),UI.Hint);
             b.Hot(0,top,w,2,()=>Input("F"));
             int first=top+3;
             if(h>=20){
@@ -228,15 +237,16 @@
             for(int i=0;i<limit && start+i<actors.Count;i++){
                 var r=actors[start+i];
                 int y=first+i*step;
-                if(r==s.Current){b.Fill(1,y,w-2,2,UI.Hover);b.Fill(1,y,1,2,UI.Tone(r.Id));}
+                if(r==s.Current){b.Fill(1,y,w-2,2,UI.Selected);b.Fill(1,y,1,2,UI.Tone(r.Id));}
                 bool replying=tavern.Busy && tavern.Speaker==r;
                 bool talking=sound.Active && sound.Thread==-1 && sound.Speaker==r.Id;
-                b.Text(3,y,w-6,r.Name+(talking?"  "+sound.Meter:replying?"   接话中":""),UI.Tone(r.Id));
+                b.Text(3,y,w-6,r.Name+(talking?"  "+sound.Meter:replying?L.T("   接话中"):""),UI.Tone(r.Id));
                 b.Text(3,y+1,w-5,r.Model+"  /  "+VoiceFx.Names[VoiceFx.Select(r.Id,r.Voice)],UI.Dim);
                 b.Hot(1,y,w-2,2,()=>tavern.Select(r.Id));
+                b.Hot(2,y+1,w-3,1,()=>SwitchModel(r.Id,r));
             }
-            b.Scroll(w-1,first,end-first-2,actors.Count*step,start*step);
-            b.Text(2,end-1,w-4,"公司派工已挂起",UI.Dim);
+            b.Scroll(w-1,first,end-first-2,actors.Count*step,start*step,index=>tavern.Select(actors[index/step].Id));
+            b.Text(2,end-1,w-4,L.T("公司派工已挂起"),UI.Dim);
         }
         void NightBar(int w,int y,Role role){
             b.Fill(1,y,w-2,8,0x261F2C);
@@ -258,7 +268,7 @@
             int flame=frame/4%3;
             for(int j=0;j<2;j++){
                 int x=j==0?3:w-5;
-                b.Pixel(x,y*2+9+flame%2,UI.Peach);b.Pixel(x,y*2+10,UI.Gold);
+                b.Pixel(x,y*2+9+flame%2,UI.Accent);b.Pixel(x,y*2+10,UI.Accent);
                 for(int i=11;i<14;i++){b.Pixel(x,y*2+i,0xE8B286);b.Pixel(x+1,y*2+i,0xA56648);}
             }
         }

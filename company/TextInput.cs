@@ -16,28 +16,28 @@
         [DllImport("kernel32.dll")]static extern bool GlobalUnlock(IntPtr data);
         [DllImport("kernel32.dll")]static extern IntPtr GlobalFree(IntPtr data);
         const int UnicodeText=13;
-        static void Open(){Company.Require(OpenClipboard(GetConsoleWindow()),"暂时无法访问剪贴板。");}
+        static void Open(){Company.Require(OpenClipboard(GetConsoleWindow()),L.T("暂时无法访问剪贴板。"));}
         public static string Read(){
             Open();
             try{
                 IntPtr data=GetClipboardData(UnicodeText);
-                Company.Require(data!=IntPtr.Zero,"剪贴板没有文本。");
+                Company.Require(data!=IntPtr.Zero,L.T("剪贴板没有文本。"));
                 IntPtr p=GlobalLock(data);
-                Company.Require(p!=IntPtr.Zero,"无法读取剪贴板。");
+                Company.Require(p!=IntPtr.Zero,L.T("无法读取剪贴板。"));
                 try{return Marshal.PtrToStringUni(p);}finally{GlobalUnlock(data);}
             }finally{CloseClipboard();}
         }
         public static void Write(string text){
             string s=text.Replace("\r\n","\n").Replace("\n","\r\n")+"\0";
             var data=GlobalAlloc(2,(UIntPtr)(s.Length*2));
-            Company.Require(data!=IntPtr.Zero,"文本过长，无法复制。");
+            Company.Require(data!=IntPtr.Zero,L.T("文本过长，无法复制。"));
             try{
                 IntPtr p=GlobalLock(data);
-                Company.Require(p!=IntPtr.Zero,"无法复制文本。");
+                Company.Require(p!=IntPtr.Zero,L.T("无法复制文本。"));
                 try{Marshal.Copy(s.ToCharArray(),0,p,s.Length);}finally{GlobalUnlock(data);}
                 Open();
                 try{
-                    Company.Require(EmptyClipboard() && SetClipboardData(UnicodeText,data)!=IntPtr.Zero,"剪贴板写入失败。");
+                    Company.Require(EmptyClipboard() && SetClipboardData(UnicodeText,data)!=IntPtr.Zero,L.T("剪贴板写入失败。"));
                     data=IntPtr.Zero;
                 }finally{CloseClipboard();}
             }finally{if(data!=IntPtr.Zero)GlobalFree(data);}
@@ -71,7 +71,7 @@
             return Value.Substring(starts[i],end-starts[i]).TrimEnd('\n');
         }
         void Replace(string s){
-            if(s.Length+(all?0:Value.Length)>Max)throw new InvalidOperationException("当前字段最多 "+Max+" 字。");
+            if(s.Length+(all?0:Value.Length)>Max)throw new InvalidOperationException(L.T("当前字段最多 ")+Max+L.T(" 字。"));
             if(all){Pos=0;Value="";all=false;}
             Value=Value.Insert(Pos,s);Pos+=s.Length;
         }
@@ -100,20 +100,28 @@
                 Pos=starts[next]+offset;
             }
         }
+        void Place(int row,int column){
+            row=UI.Limit(row,0,starts.Count-1);
+            string line=Line(row);
+            int offset=UI.Break(line,0,Math.Max(0,column));
+            if(row+1<starts.Count && starts[row]+offset==starts[row+1] && offset>0)offset=UI.Retreat(line,offset);
+            Pos=starts[row]+offset;all=false;
+        }
         public void Draw(Board b,int x,int y,int w,int h,string placeholder){
             width=Math.Max(2,w-3);
             int row=Layout();
             top=UI.Limit(top,Math.Max(0,row-h+1),Math.Min(row,Math.Max(0,starts.Count-h)));
-            b.Fill(x,y,w,h,UI.Block);
+            b.Fill(x,y,w,h,UI.Field);
             for(int r=top;r<starts.Count && r<top+h;r++)
-                b.Text(x+1,y+r-top,width,Line(r),all?UI.Ink:UI.Text,all?UI.Blue:UI.Block);
+                b.Text(x+1,y+r-top,width,Line(r),all?UI.Canvas:UI.Text,all?UI.Bright:UI.Field);
             if(Value=="")b.Text(x+1,y,width,placeholder,UI.Dim);
-            b.Scroll(x+w-1,y,h,starts.Count,top);
+            b.Pointer(x,y,w,h,(col,r)=>Place(r+top,col-1));
+            b.Scroll(x+w-1,y,h,starts.Count,top,index=>Place(index,0));
             b.CursorX=x+1+UI.Len(Value.Substring(starts[row],Pos-starts[row]));
             b.CursorY=y+row-top;
         }
     }
     internal sealed partial class Dashboard {
-        void Copy(string s){Clip.Write(s);Toast("已复制到剪贴板。");}
+        void Copy(string s){Clip.Write(s);Toast(L.T("已复制到剪贴板。"));}
     }
 }

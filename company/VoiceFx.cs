@@ -11,8 +11,8 @@
     // every sample, including the consonant transients, is synthesized locally.
     internal sealed class VoiceFx {
         public const int Rate=24000;
-        public static readonly string[] Modes={"关闭","聊天","聊天和邮件"};
-        public static readonly string[] Names={"随工号分配","暖木","汽水","像素","星铃","电台","绵云","静音"};
+        public static readonly string[] Modes={L.T("关闭"),L.T("聊天"),L.T("聊天和邮件")};
+        public static readonly string[] Names={L.T("随工号分配"),L.T("暖木"),L.T("汽水"),L.T("像素"),L.T("星铃"),L.T("电台"),L.T("绵云"),L.T("静音")};
         readonly Dictionary<string,string> readings=new Dictionary<string,string>(StringComparer.Ordinal);
         readonly Dictionary<char,int> longest=new Dictionary<char,int>();
         public VoiceFx(string root){
@@ -22,7 +22,7 @@
             using(var reader=new StreamReader(unzip,Encoding.UTF8)){
                 string s;while((s=reader.ReadLine())!=null){
                     int i=s.IndexOf('\t');
-                    if(i<1 || i>=s.Length-1)throw new InvalidDataException("拟声读音表损坏。");
+                    if(i<1 || i>=s.Length-1)throw new InvalidDataException(L.T("拟声读音表损坏。"));
                     Add(s.Substring(0,i),s.Substring(i+1));
                 }
             }

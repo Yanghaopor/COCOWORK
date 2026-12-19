@@ -21,11 +21,11 @@
             DefaultHome=Path.GetFullPath(defaultHome);
             Folder=Company.ProjectFolder(directory,DefaultHome);
             string dir=Path.Combine(Folder,".coco");
-            Company.Require(!File.Exists(dir),".coco 已是文件，无法在此创建项目。");
+            Company.Require(!File.Exists(dir),L.T(".coco 已是文件，无法在此创建项目。"));
             Directory.CreateDirectory(dir);
             RequireLocal(dir);
             string path=Path.Combine(dir,"project.json");
-            Company.Require(!Directory.Exists(path),"项目配置位置已被目录占用。");
+            Company.Require(!Directory.Exists(path),L.T("项目配置位置已被目录占用。"));
             if(!File.Exists(path)){
                 var marker=new Marker{version=Schema,id=Guid.NewGuid().ToString("N"),name=Path.GetFileName(Folder)};
                 string temp=Path.Combine(dir,"project-"+marker.id+".tmp");
@@ -39,7 +39,7 @@
             }
             RequireLocal(path);
             var data=ReadMarker(path);
-            Name=Company.Plain(data.name,255,"项目名称");
+            Name=Company.Plain(data.name,255,L.T("项目名称"));
             string identity=data.id.ToLowerInvariant()+"\n"+Folder.ToUpperInvariant();
             using(var hash=SHA256.Create()){
                 string key=BitConverter.ToString(hash.ComputeHash(Utf8.GetBytes(identity))).Replace("-","").ToLowerInvariant();
@@ -47,20 +47,20 @@
             }
         }
         static void RequireLocal(string path){
-            Company.Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,".coco 配置不能使用重解析点或符号链接。");
+            Company.Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,L.T(".coco 配置不能使用重解析点或符号链接。"));
         }
         static Marker ReadMarker(string path){
             Marker data;
             try{
                 using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
-                    Company.Require(file.Length>0 && file.Length<=MaxMarkerBytes,".coco/project.json 为空或超过 16 KiB。");
+                    Company.Require(file.Length>0 && file.Length<=MaxMarkerBytes,L.T(".coco/project.json 为空或超过 16 KiB。"));
                     using(var reader=new StreamReader(file,Utf8,true))
                         data=Company.Json().Deserialize<Marker>(reader.ReadToEnd());
                 }
-            }catch(ArgumentException ex){throw new InvalidDataException("无法解析 .coco/project.json，已保留原文件。",ex);}
+            }catch(ArgumentException ex){throw new InvalidDataException(L.T("无法解析 .coco/project.json，已保留原文件。"),ex);}
             Guid id;
             Company.Require(data!=null && data.version==Schema && Guid.TryParseExact(data.id,"N",out id) && id!=Guid.Empty,
-                ".coco/project.json 的格式或版本不受支持，已保留原文件。");
+                L.T(".coco/project.json 的格式或版本不受支持，已保留原文件。"));
             return data;
         }
     }
@@ -68,13 +68,13 @@
     internal sealed partial class Company {
         public readonly ProjectSpace Space;
         public static string ProjectFolder(string directory,string home){
-            Require(!string.IsNullOrWhiteSpace(directory) && Path.IsPathRooted(directory),"请填写项目绝对路径。");
+            Require(!string.IsNullOrWhiteSpace(directory) && Path.IsPathRooted(directory),L.T("请填写项目绝对路径。"));
             string full=Path.GetFullPath(directory);
             string folder=full.TrimEnd('\\');
-            Require(folder.Length>Path.GetPathRoot(full).TrimEnd('\\').Length && Directory.Exists(folder),"请选择具体的项目目录。");
+            Require(folder.Length>Path.GetPathRoot(full).TrimEnd('\\').Length && Directory.Exists(folder),L.T("请选择具体的项目目录。"));
             string privateRoot=Path.GetFullPath(home).TrimEnd('\\')+"\\";
             Require(!(folder+"\\").StartsWith(privateRoot,StringComparison.OrdinalIgnoreCase) &&
-                !privateRoot.StartsWith(folder+"\\",StringComparison.OrdinalIgnoreCase),"请将项目和公司档案分开存放。");
+                !privateRoot.StartsWith(folder+"\\",StringComparison.OrdinalIgnoreCase),L.T("请将项目和公司档案分开存放。"));
             return folder;
         }
         static Employee FromSeat(Actor a){
@@ -94,7 +94,7 @@
             Ledger baseline=null;
             if(File.Exists(source)){
                 baseline=Json().Deserialize<Ledger>(File.ReadAllText(source));
-                Require(baseline!=null && baseline.Version==1 && baseline.People!=null,"默认公司账册格式错误，未导入团队。");
+                Require(baseline!=null && baseline.Version==1 && baseline.People!=null,L.T("默认公司账册格式错误，未导入团队。"));
                 Data.Manager=baseline.Manager;Data.Paused=baseline.Paused;
                 Data.Social=baseline.Social;Data.VoiceMode=baseline.VoiceMode;Data.VoiceVolume=baseline.VoiceVolume;
                 // Explicit allowlist: no old work, authority, mail or personal memories.
