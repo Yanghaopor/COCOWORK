@@ -7,13 +7,14 @@
         public int Id,Latest;
         public int[] Members;
         public Posting[] Posts;
-        public Work Pending;
-        public int Waiting;
+        public Work Pending,Problem;
+        public int Waiting,UnreadCount;
+        public bool NoticeOnly;
         public string Title,Time,Preview;
-        public bool Unread {get{return Posts.Any(p=>!p.Read);}}
+        public bool Unread {get{return UnreadCount>0;}}
         public int[] Recipients(Company c){return Members.Where(id=>id>0 && c.Get(id)!=null && c.Get(id).Active).ToArray();}
         public string History(Company c){
-            return string.Join("\r\n\r\n",Posts.Select(m=>m.Time+"   "+c.Name(m.From)+" → "+c.Name(m.To)+"\r\n"+(m.Subject==""?"":m.Subject+"\r\n")+m.Text));
+            return string.Join("\r\n\r\n",Posts.Select(m=>m.Time+"   "+m.Sender(c)+" → "+c.Name(m.To)+"\r\n"+(m.Subject==""?"":m.Subject+"\r\n")+m.Text));
         }
     }
     internal sealed class Inbox {
@@ -22,21 +23,44 @@
         public int Filter,Peer,Spoken,Keep,Source,Revision=-1;
         public string Query="";
         public bool Unread;
-        public readonly Dictionary<int,string> Drafts=new Dictionary<int,string>();
+        public int AnchorThread,AnchorPost,AnchorOffset,AnchorScroll;
+        readonly Dictionary<int,Dictionary<int,string>> drafts=new Dictionary<int,Dictionary<int,string>>();
         public Discussion[] Threads=new Discussion[0];
         public Discussion Active {get{return Threads.FirstOrDefault(x=>x.Id==State.Id);}}
         public bool Mail {get{return Channel=="邮件";}}
         public Inbox(string channel){Channel=channel;}
+        public string Draft(int thread,int peer){
+            Dictionary<int,string> notes;string value;
+            return drafts.TryGetValue(thread,out notes) && notes.TryGetValue(peer,out value)?value:"";
+        }
+        public string Preview(Discussion thread){
+            Dictionary<int,string> notes;
+            if(!drafts.TryGetValue(thread.Id,out notes))return thread.Preview;
+            int peer=thread.Id==State.Id?Peer:thread.Members.FirstOrDefault(id=>id>0);
+            if((thread.Id!=State.Id && thread.Members.Count(id=>id>0)>1) || !notes.ContainsKey(peer))
+                return L.Pick("[有草稿] ","[Drafts] ")+thread.Preview;
+            return L.T("[草稿] ")+UI.One(notes[peer]);
+        }
+        public void SetDraft(int thread,int peer,string text){
+            Dictionary<int,string> notes;
+            if(string.IsNullOrWhiteSpace(text)){
+                if(drafts.TryGetValue(thread,out notes) && notes.Remove(peer) && notes.Count==0)drafts.Remove(thread);
+                return;
+            }
+            if(!drafts.TryGetValue(thread,out notes))drafts[thread]=notes=new Dictionary<int,string>();
+            notes[peer]=text;
+        }
         public void Reset(int filter=0,int thread=0){
             Filter=filter;Query="";Unread=false;Keep=0;Revision=-1;
             State.Id=thread;State.Detail=thread>0;State.Scroll=0;State.Top=0;
-            Peer=Spoken=Source=0;
+            Peer=Spoken=Source=AnchorThread=0;
         }
+        static bool NeedsRetry(Work job){return job.State=="失败" || job.State=="中断";}
         public void Update(Company c){
             if(Revision==c.Revision)return;
             var posts=c.Data.Posts.Where(m=>m.Channel==Channel).ToLookup(m=>m.Thread);
             var pending=c.Data.Jobs.Where(w=>!w.Closed && w.Kind==Channel && w.Thread>0)
-                .GroupBy(j=>j.Thread).ToDictionary(g=>g.Key,g=>g.OrderBy(w=>c.Running(w)?0:w.State=="排队"?1:2).ThenBy(w=>w.Id).ToArray());
+                .GroupBy(j=>j.Thread).ToDictionary(g=>g.Key,g=>g.OrderBy(w=>c.Running(w)?0:NeedsRetry(w)?1:2).ThenBy(w=>w.Id).ToArray());
             var result=new List<Discussion>();
             foreach(int id in posts.Select(g=>g.Key).Union(pending.Keys)){
                 var messages=posts[id].ToArray();
@@ -45,12 +69,15 @@
                 var job=tasks==null?null:tasks[0];
                 int[] members=last==null?new[]{job.Owner,job.Peer}:messages.SelectMany(m=>new[]{m.From,m.To}).Distinct().ToArray();
                 if(Filter!=0 && !members.Contains(Filter))continue;
-                if(Unread && id!=Keep && !messages.Any(m=>!m.Read))continue;
+                int unread=messages.Count(m=>!m.Read);
+                if(Unread && id!=Keep && unread==0)continue;
                 string names=string.Join(" / ",members.Where(n=>n!=0).Select(c.Name));
                 string title=Mail?(last==null?job.Title:last.Subject):names;
-                string preview=last==null?job.Brief:c.Name(last.From)+L.T("：")+UI.One(last.Text);
+                string preview=last==null?job.Brief:last.Sender(c)+L.T("：")+UI.One(last.Text);
                 if(Query!="" && !new[]{names,title,preview}.Concat(messages.Select(m=>m.Text)).Any(s=>s.IndexOf(Query,StringComparison.OrdinalIgnoreCase)>=0))continue;
                 result.Add(new Discussion{Id=id,Posts=messages,Members=members,Pending=job,Waiting=tasks==null?0:tasks.Length-1,Title=title,
+                    NoticeOnly=last!=null && messages[0].SystemNotice && !messages.Any(m=>m.BossText),
+                    Problem=tasks==null?null:tasks.FirstOrDefault(NeedsRetry),UnreadCount=unread,
                     Time=last==null?job.Created:last.Time,Latest=last==null?id:last.Id,Preview=preview});
             }
             Threads=result.OrderByDescending(t=>t.Latest).ToArray();
@@ -59,19 +86,21 @@
         public void Move(Company c,int delta){
             int old=State.Id;
             State.Pick(Threads.Select(thread=>thread.Id).ToArray(),delta);
-            if(State.Id!=old){Peer=Spoken=Source=0;State.Scroll=0;Keep=0;}
+            if(State.Id!=old){Peer=Spoken=Source=AnchorThread=0;State.Scroll=0;Keep=0;}
             var t=Active;
             if(t==null)return;
-            if(!t.Recipients(c).Contains(Peer)){
+            var recipients=t.Recipients(c);
+            if(!recipients.Contains(Peer)){
                 var last=t.Posts.LastOrDefault();
-                Peer=last==null?0:last.From==0?last.To:last.From;
-                if(!t.Recipients(c).Contains(Peer))Peer=t.Recipients(c).FirstOrDefault();
+                Peer=recipients.Contains(Filter)?Filter:last==null?0:last.From==0?last.To:last.From;
+                if(!recipients.Contains(Peer))Peer=recipients.FirstOrDefault();
             }
         }
         public void Read(Company c){
             var t=Active;
-            if(t==null || !t.Unread)return;
+            if(t==null || !t.Unread || State.Scroll!=0)return;
             foreach(var m in t.Posts)m.Read=true;
+            t.UnreadCount=0;
             if(Unread)Keep=t.Id;
             c.Save();Revision=c.Revision;
         }
@@ -81,24 +110,29 @@
         readonly Inbox chat=new Inbox("聊天"),mail=new Inbox("邮件");
         Inbox Box {get{return page==6?mail:chat;}}
         EditBuffer writing;
-        bool searching;
-        int historyMax;
+        bool searching,switchDrafts;
+        int historyMax,writingThread,writingPeer;
         void OpenInbox(string channel,int filter=0,int thread=0){
             page=channel=="邮件"?6:5;
             Box.Reset(filter,thread);Box.Update(c);
         }
-        void Compose(bool pair){
+        void CheckFilter(){
+            Company.Require(Box.Filter==0 || c.Staff.Any(person=>person.Id==Box.Filter),
+                L.Pick("该员工已离职。请先按 Esc 清除筛选。","This employee has left. Press Esc to clear the filter."));
+        }
+        void Compose(bool pair,int preferred=0,string topic=""){
             var box=Box;
+            CheckFilter();
             Company.Require(c.Staff.Count()>=(pair?2:1),pair?L.T("需要两位在职员工才能发起讨论。"):L.T("请先招聘一位员工。"));
             var d=new Sheet(pair?box.Mail?L.T("安排同事通信"):L.T("发起同事讨论"):box.Mail?L.T("写内部邮件"):L.T("新聊天"),pair?L.T("发起"):L.T("发送"),
                 pair?box.Mail?L.T("发件员工撰写邮件，收件员工回信。"):L.T("两位同事按各自的性格交流，最多三轮。"):
                 L.Pick("内部消息只用于交流。让员工使用工具时，按 F6 转为任务。","Internal messages are for conversation. Press F6 to create a task that can use tools."));
             var from=pair?d.Person(L.T("发件员工"),c.Staff,box.Filter):null;
-            int peer=pair?c.Staff.First(p=>p.Id!=from.Id).Id:box.Filter;
+            int peer=pair?(preferred>0 && preferred!=from.Id?preferred:c.Staff.First(p=>p.Id!=from.Id).Id):box.Filter;
             var to=d.Person(L.T("收件员工"),c.Staff,peer);
             if(pair)from.Changed=()=>{if(from.Id==to.Id)to.Select(to.Index+1);};
             var subject=box.Mail && !pair?d.Text(L.T("主题"),"",100):null;
-            var body=d.Text(pair?L.T("话题和背景"):L.T("正文"),"",12000,true);
+            var body=d.Text(pair?L.T("话题和背景"):L.T("正文"),topic,12000,true);
             if(!pair)d.CreateTask=()=>NewTask(to.Id,false,body.Text,subject==null?"":subject.Text);
             d.Submit=()=>{
                 if(pair)c.Discuss(from.Id,to.Id,body.Text,box.Channel);
@@ -122,15 +156,15 @@
             if(t==null){Compose(false);return;}
             Company.Require(t.Posts.Length>0,L.T("请等待第一条消息。"));
             Company.Require(box.Peer>0,L.T("会话中的员工已离职，仍可查阅记录。"));
-            searching=false;
-            string draft;box.Drafts.TryGetValue(t.Id,out draft);
-            writing=new EditBuffer(draft??"",true,12000);
+            searching=false;switchDrafts=false;
+            writingThread=t.Id;writingPeer=box.Peer;
+            writing=new EditBuffer(box.Draft(t.Id,box.Peer),true,12000);
         }
         void WriteKey(string k,string text){
             var box=Box;
             if(!searching && k=="F6"){MessageTask();return;}
             if(k=="Esc"){
-                if(!searching)box.Drafts[box.State.Id]=writing.Value;
+                if(!searching)box.SetDraft(writingThread,writingPeer,writing.Value);
                 writing=null;return;
             }
             if(searching && (k=="Enter" || AcceptKey(k))){
@@ -139,34 +173,52 @@
             if(!searching && k=="Tab"){CyclePeer();return;}
             if(AcceptKey(k)){
                 var t=box.Active;
-                Company.Require(t!=null,L.T("会话已变更。"));
+                Company.Require(t!=null && t.Id==writingThread && box.Peer==writingPeer,L.T("会话已变更。"));
                 c.Send(box.Peer,box.Channel,t.Posts.Last().Subject,writing.Value,t.Id);
-                box.Drafts.Remove(t.Id);box.State.Scroll=0;box.Spoken=box.Source=0;
+                box.SetDraft(t.Id,box.Peer,"");box.State.Scroll=0;box.Spoken=box.Source=0;
                 writing=null;Toast(L.T("已发送给 ")+c.Name(box.Peer));return;
             }
             writing.Key(k,text);
         }
+        int NextRecipient(){
+            var current=Box.Active;
+            if(current==null)return 0;
+            var ids=current.Recipients(c);
+            return ids.Length<2?0:ids[(Array.IndexOf(ids,Box.Peer)+1)%ids.Length];
+        }
         void CyclePeer(){
-            if(Box.Active==null)return;
-            var ids=Box.Active.Recipients(c);
-            Box.Source=0;
-            if(ids.Length>0)Box.Peer=ids[(Array.IndexOf(ids,Box.Peer)+1)%ids.Length];
+            int next=NextRecipient();
+            if(next==0)return;
+            // Tab can retarget a single draft. Once a different saved draft
+            // is opened, a round trip must also restore an empty editor.
+            if(writing!=null && !searching){
+                string saved=Box.Draft(writingThread,next);
+                if(!switchDrafts && saved=="")Box.SetDraft(writingThread,writingPeer,"");
+                else{
+                    switchDrafts=true;
+                    Box.SetDraft(writingThread,writingPeer,writing.Value);
+                    writing=new EditBuffer(saved,true,12000);
+                }
+                writingPeer=next;
+            }
+            Box.Source=0;Box.Peer=next;
         }
         void MessageTask(){
             var box=Box;var thread=box.Active;
-            if(thread==null){NewTask(box.Filter,false,"");return;}
-            Company.Require(box.Peer>0,L.T("会话中的员工已离职，仍可查阅记录。"));
+            if(thread==null){CheckFilter();NewTask(box.Filter,false,"");return;}
             // Only the boss's own text can become an instruction. Never copy a
             // colleague's reply, quoted history or an AI proposal implicitly.
-            string draft;
-            if(writing!=null)draft=writing.Value;
-            else box.Drafts.TryGetValue(thread.Id,out draft);
-            var source=thread.Posts.LastOrDefault(m=>m.From==0 && m.To==box.Peer && (box.Source==0 || m.Id==box.Source));
+            int peer=box.Peer;
+            Company.Require(writing==null || thread.Id==writingThread && peer==writingPeer,L.T("会话已变更。"));
+            string draft=writing!=null?writing.Value:box.Draft(thread.Id,peer);
+            Company.Require(!thread.NoticeOnly || !string.IsNullOrWhiteSpace(draft),NoticeHint);
+            Company.Require(peer>0,L.T("会话中的员工已离职，仍可查阅记录。"));
+            var source=thread.Posts.LastOrDefault(m=>m.BossText && m.To==peer && (box.Source==0 || m.Id==box.Source));
             bool useDraft=writing!=null || (box.Source==0 && !string.IsNullOrWhiteSpace(draft));
             string text=useDraft?draft:source==null?"":source.Text;
-            string subject=box.Mail && thread.Posts.Length>0?thread.Posts.Last().Subject:"";
-            NewTask(box.Peer,false,text,subject,()=>{
-                if(useDraft)box.Drafts.Remove(thread.Id);
+            string subject=box.Mail && thread.Posts.Length>0 && thread.Posts[0].BossText?thread.Posts[0].Subject:"";
+            NewTask(peer,false,text,subject,()=>{
+                if(useDraft)box.SetDraft(thread.Id,peer,"");
                 box.Source=0;writing=null;
             });
         }
@@ -181,8 +233,9 @@
             if(k=="N" || k=="D"){Compose(k=="D");return;}
             if(k=="F6"){MessageTask();return;}
             if(k=="L" && box.Peer!=0){SwitchModel(box.Peer);return;}
-            var reply=box.Active==null?null:box.Active.Pending;
-            if(k=="R" && reply!=null && (reply.State=="失败" || reply.State=="中断")){
+            var current=box.Active;
+            var reply=current==null?null:current.Problem??current.Pending;
+            if(k=="R" && current!=null && current.Problem!=null){
                 c.Retry(reply);Toast(L.Pick("已重新排队。","Reply queued again."));return;
             }
             if(k=="!" && reply!=null){Info(L.Pick("回复详情","Reply details"),c.Report(reply));return;}
@@ -207,6 +260,10 @@
             var box=Box;box.Update(c);
             bool split=width>=SplitAt;
             var t=box.Active;
+            if(writing!=null && !searching && (t==null || t.Id!=writingThread || box.Peer!=writingPeer)){
+                box.SetDraft(writingThread,writingPeer,writing.Value);writing=null;
+                Toast(L.Pick("会话已变化，已为原收件人保留草稿。","Conversation changed. Draft kept for the original recipient."));
+            }
             bool show=split || (t!=null && (box.State.Detail || writing!=null && !searching));
             if(show && writing==null)box.Read(c);
             int left=split?ListWidth:show?0:width;
@@ -221,8 +278,20 @@
                     b.Fill(0,end-1,width,2,UI.Field);b.Text(1,end,width-2,L.T("搜索"),UI.Accent);
                     writing.Draw(b,7,end,width-8,1,L.T("输入姓名、主题或正文"));
                     Hints("Enter",L.T("查找"),"Esc",L.T("取消"));
-                }else Hints("F2",L.T("发送"),"F6",L.Pick("转为任务","Create task"),"Esc",L.T("存草稿"),"Enter",L.T("换行"),"Tab",L.T("切换收件人"),"Ctrl+V",L.T("粘贴"));
+                }else{
+                    int next=NextRecipient();
+                    var actions=new List<string>{"F2",L.T("发送"),"F6",L.Pick("转为任务","Create task"),"Esc",L.T("存草稿")};
+                    if(next!=0){
+                        bool swap=switchDrafts || box.Draft(writingThread,next)!="";
+                        actions.Add("Tab");
+                        actions.Add((swap?L.Pick("切草稿 · ","Draft · "):L.Pick("转给 ","Move to "))+c.Name(next));
+                    }
+                    actions.AddRange(new[]{"Enter",L.T("换行"),"Ctrl+V",L.T("粘贴")});
+                    Hints(actions.ToArray());
+                }
             }else if(!show)Hints("Enter",L.T("打开"),"N",L.T("新建"),"D",L.T("同事互发"),"/",L.T("搜索"),"F",L.T("筛选"),"Esc",L.T("返回"));
+            else if(t!=null && t.NoticeOnly && box.Draft(t.Id,box.Peer)=="")
+                Hints("N",L.T("写邮件"),"/",L.T("搜索"),"F",L.T("筛选"),"I",L.T("未读"),"Y",L.T("复制"),"Esc",L.T("返回"));
             else Hints("N",box.Mail?L.T("写邮件"):L.T("新聊天"),"F6",L.Pick("转为任务","Create task"),"D",box.Mail?L.T("同事互发"):L.T("同事讨论"),"/",L.T("搜索"),"F",L.T("筛选"),"I",L.T("未读"),"Space",L.T("重听"),"Y",L.T("复制"),"Esc",L.T("返回"));
         }
         void Contact(Employee person,int x,int w){
@@ -282,9 +351,10 @@
                 string time=UI.Time(t.Time);
                 b.Heading(3,head,w-6-UI.Len(time),t.Title,active?UI.Accent:UI.Text);
                 b.Right(w-3-UI.Len(time),head,UI.Len(time),time,UI.Dim);
-                string preview=t.Pending!=null?"["+ReplyStatus(t)+"] "+t.Preview:t.Preview;
-                if(box.Drafts.ContainsKey(t.Id) && box.Drafts[t.Id]!="")preview=L.T("[草稿] ")+box.Drafts[t.Id];
-                b.Text(3,head+1,w-6,preview,t.Unread?UI.Text:UI.Hint);
+                string preview=box.Preview(t);
+                if(t.Problem!=null)preview="["+L.T(t.Problem.State)+"] "+preview;
+                else if(t.Pending!=null)preview="["+ReplyStatus(t)+"] "+preview;
+                b.Text(3,head+1,w-6,preview,t.Problem!=null?UI.Danger:t.Unread?UI.Text:UI.Hint);
                 if(t.Unread)b.Text(w-3,head+1,1,"●",UI.Accent);
                 b.Hot(1,y,w-2,step,()=>{s.Id=t.Id;s.Scroll=0;box.Spoken=box.Peer=box.Source=0;box.Move(c,0);s.Detail=true;});
             }

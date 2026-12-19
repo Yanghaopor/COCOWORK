@@ -11,18 +11,27 @@
         public string Avatar="2", Name="", Unit=L.T("项目组"), Title="", Trait="", Duties="", Memory="";
         public string Engine="Codex", Model="gpt-6-luna", Mood="平静", Left="", Joined=Company.Now;
         public int Stress, Voice;
+        public int CareCount, LastGesture=-1;
+        public string LastCare="";
         public bool Active { get {return Left=="";} }
         public override string ToString(){return Id==0?L.T("老板"):"#"+Id+"  "+Name+" · "+Title+(Active?"":L.T("（已离职）"));}
     }
     internal sealed class Posting {
         public int Id, From, To, Thread, Job;
         public string Channel="", Subject="", Text="", Mood="", Time=Company.Now;
-        public bool Read;
+        public bool Read,SystemNotice;
+        internal bool BossText {get{return From==0 && To>0 && Job==0 && !SystemNotice;}}
+        internal string Sender(Company c){return SystemNotice?L.Pick("系统通知","System notice"):c.Name(From);}
     }
     internal sealed class Work {
         public int Id, Owner, Reviewer, After, Parent, Thread, Peer, Revisions, Limit;
         public string Kind="", Title="", Brief="", State="排队", Project="", Rules="", Created=Company.Now;
         public string Result="", Feedback="", Error="", Evidence="", Branch="", Folder="", Base="", PatchHash="", Log="", LastModel="", PrInstructions="";
+        public string RunEvidence="";
+        public int CollaborationId;
+        public string ConversationNote="";
+        public List<int> Reviewed=new List<int>();
+        public int BlockedBy;
         public bool Pr, PlanPr, Request, Applied;
         public bool Closed {get {return State=="完成" || State=="取消" || State=="否决";}}
         public bool Social {get {return Kind=="聊天" || Kind=="邮件";}}
@@ -33,9 +42,11 @@
     }
     internal sealed class Ledger {
         public int Version=1, Manager, ChatterToday, Serial;
+        public long ChatterCursor;
         public bool Delegate, Pr, Paused=false, Social=true;
         public int VoiceMode=1, VoiceVolume=40;
         public string Folder="", Rules="", Charter="", Day="", NextChat="", Harness="";
+        public List<int> SavedMoves=new List<int>();
         public List<Employee> People=new List<Employee>();
         public List<Posting> Posts=new List<Posting>();
         public List<Work> Jobs=new List<Work>();
@@ -78,6 +89,7 @@
                 bool fresh=!File.Exists(file);
                 Data=fresh?new Ledger():Json().Deserialize<Ledger>(File.ReadAllText(file));
                 Require(Data!=null && Data.Version==1,L.T("公司档案版本不支持，已停止写入。"));
+                if(Data.SavedMoves==null)Data.SavedMoves=new List<int>();
                 if(fresh && Space!=null)SeedProject();
                 if(Space!=null)Require(Space.Folder.Equals(Data.Folder,StringComparison.OrdinalIgnoreCase),L.T("账册与当前目录不一致，未启动派工。"));
                 ImportSeats(peopleDir);
@@ -91,11 +103,32 @@
                     job.State="中断";job.Error=L.T("上次退出时仍在运行。请检查工作目录后重试。");
                 }
                 CheckTree(Staff);
+                RestoreReviews();
+                RestoreNotices();
+                // The seat marker may have reached disk just before an interrupted ledger save.
+                foreach(var p in Staff.ToArray()){
+                    string marker=Path.Combine(PersonDir(p.Id),"departed.txt");
+                    if(File.Exists(marker))Depart(p,File.GetLastWriteTime(marker).ToString("yyyy-MM-dd HH:mm:ss"));
+                }
+                ReRoute();
                 if(Data.NextChat=="")ScheduleChat();
                 Save();
             } catch {lease.Dispose();throw;}
         }
+        void RestoreNotices(){
+            // Earlier ledgers used sender 0 for both boss mail and notices.
+            // Send creates its direct reply job immediately after the posting.
+            var replies=Data.Jobs.Where(w=>w.Direct).ToLookup(w=>w.Id);
+            foreach(var m in Data.Posts){
+                if(m.From!=0 || m.SystemNotice || m.Channel!="邮件")continue;
+                m.SystemNotice=m.Job!=0 || !replies[m.Id+1].Any(w=>w.Owner==m.To && w.Kind==m.Channel && w.Thread==m.Thread);
+            }
+        }
         public void Save(){
+            SyncDependencies();
+            // Delivered conversations never run again. Keep the visible exchange
+            // and its audit trail, without duplicating the project prompt per reply.
+            foreach(var w in Data.Jobs)if(w.State=="完成" && w.Social)w.Rules=w.PrInstructions="";
             string temp=file+".next";
             File.WriteAllText(temp,Json().Serialize(Data),new UTF8Encoding(false));
             if(File.Exists(file)) File.Replace(temp,file,file+".bak");else File.Move(temp,file);
@@ -141,7 +174,9 @@
             WriteNew(Path.Combine(PersonDir(p.Id),"profile.txt"),p.Avatar+"."+(trait<0?1:trait+1));
         }
         public void Edit(Employee p){
-            ValidateEmployee(p);Sprite(p);
+            Require(p!=null && p.Active && p.Avatar!=null && p.Avatar.Length==1 && Catalog.Any(a=>a.Key==p.Avatar[0]),
+                L.T("原型和工号不可重写。"));
+            ValidateEmployee(p);
             if(p.Id==0){
                 Require(Staff.Count()<Capacity(),L.T("当前系统资源不足，暂时没有空余名额。"));
                 p.Id=NextId();
@@ -155,6 +190,10 @@
                 Require(p.Avatar==old.Avatar && p.Active,L.T("原型和工号不可重写。"));
                 Require(Data.Manager!=p.Id || p.Lead==0,L.T("总经理直接向老板汇报。"));
                 Require(p.Lead==old.Lead || !Busy,L.T("请等本轮结束再调整汇报线。"));
+                Require(!RoleInUse(p.Id) || (p.Name==old.Name && p.Title==old.Title && p.Unit==old.Unit &&
+                    p.Duties==old.Duties && p.Trait==old.Trait),
+                    L.Pick("请等员工完成当前轮次后再调整岗位或人设。","Wait until this employee's turn ends to change their role or profile."));
+                p.CareCount=old.CareCount;p.LastGesture=old.LastGesture;p.LastCare=old.LastCare;
                 CheckTree(Staff.Where(x=>x.Id!=p.Id).Concat(new[]{p}));
                 Data.People[Data.People.IndexOf(old)]=p;
                 if(old.Lead!=p.Lead)ReRoute();
@@ -170,29 +209,30 @@
             Data.Manager=id;Data.Delegate=id!=0 && delegated;
             ReRoute();Save();
         }
-        void ReRoute(){
-            foreach(var w in Data.Jobs.Where(w=>w.State=="待上级" || w.State=="待老板")){
-                if(w.Social)continue;
-                Route(w,Live(w.Owner).Lead);
-            }
-        }
         public void Fire(int id){
             var p=Live(id);
             foreach(var active in running.Where(r=>r.Job.Owner==id || r.Job.Reviewer==id || r.Job.Peer==id).ToArray())
                 StopRunner(active.Job);
-            WriteNew(Path.Combine(PersonDir(id),"departed.txt"),Now);
-            p.Left=Now;
+            string stamp=Now;
+            WriteNew(Path.Combine(PersonDir(id),"departed.txt"),stamp);
+            Depart(p,stamp);
+            Save();
+        }
+        void Depart(Employee p,string stamp){
+            int id=p.Id;
+            p.Left=stamp;
             if(Data.Manager==id){Data.Manager=0;Data.Delegate=false;}
             foreach(var child in Staff.Where(x=>x.Lead==id))child.Lead=p.Lead;
             foreach(var w in Data.Jobs.Where(x=>!x.Closed)){
                 if(w.Owner==id || (w.Social && w.Peer==id)){
                     w.Record(L.T("员工离职，原负责人 ")+p.Name);
+                    w.Reviewer=0;w.Request=false;w.Reviewed.Clear();w.BlockedBy=0;
                     if(w.Social || w.Proposal){w.State="取消";continue;}
-                    w.Owner=p.Lead;w.Reviewer=0;w.State="待交接";
-                }else if(w.Reviewer==id)Route(w,p.Lead);
+                    w.Owner=p.Lead;w.State="待交接";
+                }
             }
-            Post(0,p.Lead,"邮件",L.T("离职交接 · ")+p.Name,L.T("请检查待交接任务和直属下属。历史记录已保留。"),0,0);
-            Save();
+            ReRoute();
+            Post(0,p.Lead,"邮件",L.T("离职交接 · ")+p.Name,L.T("请检查待交接任务和直属下属。历史记录已保留。"),0,0).SystemNotice=true;
         }
         public void Project(string folder,string rules,bool pr,string harness,bool social){
             folder=(folder??"").Trim();

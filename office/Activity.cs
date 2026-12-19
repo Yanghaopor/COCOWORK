@@ -2,103 +2,13 @@
     using System;
 
     internal sealed partial class Scene {
-        public const int Cycle=48;
-        public static readonly string[] Actions = {
+        public const int Cycle=72;
+        const int ClassicTicks=48;
+        static string[] ClassicNames() {return new[]{
             L.T("写代码"),L.T("摸鱼"),L.T("跑测试"),L.T("同事交流"),L.T("排查故障"),L.T("喝咖啡"),L.T("打瞌睡"),L.T("审文档"),
             L.T("想点子"),L.T("发布上线"),L.T("玩游戏"),L.T("浇花"),L.T("开语音会"),L.T("伸懒腰"),L.T("吃拉面"),L.T("庆祝"),L.T("传纸飞机"),L.T("打印报告")
-        };
+        };}
         bool Handless { get { return "4578C".IndexOf(actor.Key)>=0; } }
-
-        void Monitor(int t,int a) {
-            layer=Layer.Monitor;
-            int x=m+1,y=d-11;
-            switch(a) {
-                case 1: // Aquarium
-                    Box(x,y,14,8,0x154368); Box(x,y+1,14,1,Blue);
-                    Box(x,y+2,14,4,0x22688A);
-                    Dot(x+2,y+6-(t/4)%5,Blue); Dot(x+11,y+6-((t/5+3)%5),Mint);
-                    Line(x+1,y+7,x+2,y+5,Mint); Dot(x+12,y+6,Sea);
-                    break;
-                case 2:
-                    for(int i=0;i<3;i++) {
-                        int j=y+i*2+1;
-                        bool done=t>=10+i*10;
-                        Box(x+1,j,2,1,done?Mint:(t>=i*10?Amber:Steel));
-                        Box(x+4,j,done?8:Ramp(t,i*10,i*10+10,8),1,done?Sea:Blue);
-                    }
-                    if(t>=32 && t<46) { Box(x,y,14,8,0x135449); Tick(x+4,y+3); }
-                    break;
-                case 3:
-                    for(int i=0;i<3;i++) {
-                        int start=x+(i==1?5:1);
-                        Box(start,y+1+2*i,Ramp(t,1+i*14,9+i*14,7),1,i==1?Peach:Blue);
-                    }
-                    break;
-                case 4:
-                    for(int i=0; i<3; i++) Box(x+1,y+1+2*i,11,1,Steel);
-                    if(t<32) {
-                        int bx=x+4+Wave(t,18,2);
-                        Box(bx,y+2,3,4,Rose);
-                        Box(bx-1,y+3,5,1,Peach);
-                        Dot(bx-1,y+1,Rose); Dot(bx+3,y+1,Rose);
-                    } else Tick(x+3,y+4);
-                    break;
-                case 6:
-                    Box(x,y,14,8,0x1C213E); Box(x+6,y+1,4,5,Paper);
-                    Box(x+7,y+1,4,3,0x1C213E); Dot(x+3,y+3,Amber);
-                    Dot(x+11,y+2,Wave(t,20,1)==0?Light:Steel);
-                    break;
-                case 7:
-                    Box(x+1,y+1,12,2,0x672F45); Box(x+1,y+4,12,2,0x165452);
-                    Box(x+2,y+1,4,1,Rose); Box(x+2,y+4,3+(t/4)%8,1,Mint);
-                    break;
-                case 9:
-                    for(int i=0;i<6;i++) Dot(x+2*i+1,y+(t/2+i*3)%8,Slate);
-                    if(t>28) Tick(x+3,y+4);
-                    break;
-                case 10:
-                    Box(x,y,14,8,0x413879); Box(x,y+7,14,1,Mint);
-                    int jump=Math.Max(0,Wave(t-3,16,4));
-                    Box(x+3,y+5-jump,2,2,Amber); Dot(x+4,y+5-jump,Paper);
-                    for(int i=0;i<2;i++) {
-                        int obstacle=(11-t%16+16)%16+i;
-                        if(obstacle<14) Box(x+obstacle,y+6,1,1,Rose);
-                    }
-                    Dot(x+10,y+2,Paper); Dot(x+9,y+2,Lilac);
-                    break;
-                case 12:
-                    for(int i=0;i<12;i++) {
-                        int amp=Math.Abs(Wave(t+2*i,11+i%3,3));
-                        Box(x+1+i,y+4-amp,1,amp*2+1,i<6?Mint:Blue);
-                    }
-                    break;
-                case 16:
-                    for(int i=0;i<3;i++) Box(x+1,y+1+2*i,9-i*2,1,Steel);
-                    if(t>30) Tick(x+4,y+4);
-                    else Line(x+2,y+6,x+11,y+1,Blue);
-                    break;
-                case 17:
-                    Box(x+3,y+1,8,6,Light);
-                    Box(x+4,y+2,6,1,Sea);
-                    for(int i=0;i<2;i++) Box(x+4,y+4+i,5-i,1,Slate);
-                    if(t<31) Box(x+2,y+1+Ramp(t,4,30,5),10,1,Mint);
-                    break;
-                case 15:
-                    Shine(x+3,y+3,Tabs[(t/4)%6]); Shine(x+9,y+4,Tabs[(t/4+1)%6]);
-                    break;
-                default:
-                    Box(x,y,14,1,0x304866); Box(x+1,y,3,1,accent);
-                    for(int i=0;i<3;i++) {
-                        int length=3+((i*7+seed+t/12)%6);
-                        int left=x+(i==1?4:1);
-                        if (i==2 && a==0) length=1+Math.Min(9,t%24/2);
-                        Box(left,y+2+i*2,length,1,i==1?Mint:Blue);
-                        Box(left,y+2+i*2,2,1,i==1?Amber:Lilac);
-                        if(i==2 && t%8<5) Dot(left+length+1,y+6,Paper);
-                    }
-                    break;
-            }
-        }
 
         void Tick(int x,int y) {
             Line(x,y,x+2,y+2,Mint); Line(x+2,y+2,x+6,y-2,Mint);
@@ -347,12 +257,15 @@
             return Ramp(t,start,peak,height)-Ramp(t,peak,end,height);
         }
 
-        public void Draw(int action,int frame,int neighbor=-1,int neighborFrame=0,int clock=-1) {
-            int t=frame%Cycle, other=neighborFrame%Cycle;
-            Room(frame,action,false,clock); Monitor(t,action);
+        public void Draw(int action,int frame,int neighbor=-1,int neighborFrame=0,int clock=-1,bool externalFlight=false) {
+            int tick=frame%Cycle, t=ClassicTime(frame), other=ClassicTime(neighborFrame);
+            Room(frame,action,false,clock);
+            var pose=new MotionPose((tick+seed)%Cycle<3);
+            if(action<CareStart)Monitor(tick,action);
+            else Cue(action,tick,ref pose);
             int lean=0,rise=0;
             int beat=(t+seed)%16, floatY=Wave(beat,16,1);
-            bool blink=(t+seed)%Cycle<2;
+            bool blink=pose.Blink;
             switch(action) {
                 case 0:
                     lean=Pulse(t%24,0,10,22,1);
@@ -427,17 +340,23 @@
                     lean=Lift(t,1); rise=-Pulse(t,9,26,38,1);
                     break;
             }
+            if(action>=CareStart){
+                lean=pose.Lean;rise=pose.Rise;blink=pose.Blink;
+            }
             bool exchange=action==3 || action==16;
+            bool linked=action>=LinkStart;
+            bool catching=!linked && neighbor>=LinkStart;
             bool receiving=!exchange && (neighbor==3 || neighbor==16);
-            int gaze=Math.Sign(lean);
+            int gaze=action<CareStart?Math.Sign(lean):pose.Gaze;
             if(receiving && other>=19 && other<40) {
                 gaze=1;
                 int nod=neighbor==3?24:31;
                 lean=Math.Min(2,lean+Pulse(other,nod-6,nod,nod+6,1));
                 rise+=Pulse(other,nod-2,nod+1,nod+4,1);
             }
+            if(catching)CatchCue(neighborFrame%Cycle,ref lean,ref rise,ref gaze,ref blink);
             if(Handless && action!=6 && action!=13 && action!=15) rise+=floatY;
-            int x=c+lean, y=Math.Max(1,d-12+Math.Min(2,rise));
+            int x=Math.Max(8,Math.Min(w-9,c+lean)), y=Math.Max(1,d-12+Math.Min(2,rise));
             if(actor.Key=='5') {
                 y=Math.Min(d-11,y);
                 int half=Math.Max(2,4+(y-d+12)/2);
@@ -445,11 +364,18 @@
                 Box(x-half+1,d-2,2*half-1,1,0x213656);
             }
             layer=Layer.Character;
-            Face(x,y,t,action,gaze,blink);
+            Face(x,y,t,action<CareStart?action:pose.Act,gaze,blink);
             layer=Layer.Action;
-            Props(action,t,x,y);
+            if(action<CareStart) Props(action,t,x,y);
+            else Foreground(action,tick,x,y);
             if(exchange) Exchange(t,action==16,false,neighbor>=0 && neighbor!=3 && neighbor!=16);
             if(receiving) Exchange(other,neighbor==16,true,true);
+            if(!externalFlight && (linked || catching)) {
+                int mode=(linked?action:neighbor)-LinkStart, time=linked?tick:neighborFrame%Cycle;
+                int origin=c+7, end=neighbor>=0 && !(linked && neighbor>=LinkStart)?2*w-1-origin:w-5;
+                layer=Layer.Character;
+                Flight.Draw(Dot,mode,time,catching?end:origin,d-6,catching?origin:end,d-6);
+            }
         }
     }
 }

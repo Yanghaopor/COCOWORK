@@ -1,4 +1,4 @@
-namespace Coco {
+﻿namespace Coco {
     using System;
 
     internal sealed partial class Scene {
@@ -402,6 +402,18 @@ namespace Coco {
             }
         }
 
+        // A staggered backlight travels across the keycaps. Typing sends a second
+        // ripple in the opposite direction. The keys stay behind hands and tools.
+        void KeyLight(int t,int action) {
+            int beat=t%Cycle;
+            bool typing=action==0 || action==2 || action==4 || action==10;
+            for(int i=0;i<13;i+=2) {
+                int value=162+Wave(beat-i*3,Cycle,50);
+                if(typing)value+=Wave(beat+i*2,Cycle/3,36);
+                Dot(c-3+i,d,value*0x010101);
+            }
+        }
+
         void Room(int t,int action,bool portrait=false,int clock=-1) {
             if(clock<0) clock=t;
             BackWall(clock);
@@ -443,7 +455,7 @@ namespace Coco {
             Dot(m+12,d+5,clock%11<3?Amber:0x9E5A4E);
             if(w>=58 && place%2==0 && d>=21) DeskLamp(w-4);
             else if(w>=50) PenCup(w-4);
-            int phase=t%Cycle;
+            int phase=ClassicTime(t);
             if(portrait || action!=5 || c>=19)
                 Plant(Math.Max(5,c-15),d,action==11 ? Pulse(phase,19,31,46,2):0);
 
@@ -457,6 +469,7 @@ namespace Coco {
             for(int i=0;i<13;i+=2) Dot(c-3+i,d,Light);
             Box(c,d+1,5,1,Steel); Dot(c+9,d+1,accent);
             Box(c+11,d,2,2,Steel); Dot(c+11,d,Light);
+            if(!portrait) KeyLight(t,action);
             if(action!=5 && action!=11 && c>=19) Mug(c-10,d,clock);
         }
     }

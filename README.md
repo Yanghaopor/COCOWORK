@@ -2,9 +2,14 @@
 
 在项目目录输入 `coco`，就能在终端里经营一家公司。招聘 AI 员工、任命总经理、拆分开发任务、逐级审批交付，也可以读同事聊天和邮件，或切换到 RP 酒馆。
 
-[English quick start](#english-quick-start) · [派工与聊天](#让员工执行任务) · [更换模型](#选择模型) · [English UI](COCO-English.png)
+[English quick start](#english-quick-start) · [工位联动](#隔桌互动) · [派工与聊天](#让员工执行任务) · [更换模型](#选择模型) · [English UI](COCO-English.png)
 
-![COCO 终端办公室](COCO-Boss.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="COCO-Boss.png">
+  <img src="COCO-Desks.gif" alt="终端办公室里，员工隔桌传纸飞机、陪猫玩、让信鸽送邮件">
+</picture>
+
+[工位互动与程序拟声 · 44 秒](COCO-Office.mp4) · [16 个原型全动作连播 · 84 秒](COCO-Live-16.mp4) · [同事聊天](COCO-Chat.png)
 
 ## English quick start
 
@@ -22,6 +27,8 @@ Keep the installation folder. Open a new terminal **in your project folder** and
 2. Select an employee on **2 Team** and press **N** to assign work. You can also press **F6** in Chat or Mail to review a draft as a task. Research and verification are read-only. **Development can modify files before delivery is approved.** Press **F2** to finish editing a field, then **F2** on the form to submit.
 3. Click tabs, employees and footer actions. Click **COCO** for navigation, **More** for extra actions or **L** to switch the selected person's model. **F5** refreshes the list and **M** accepts a manual ID. Save with **F2**. Press **?** for shortcuts.
 4. Keep the terminal open. **3 Tasks** shows progress and **4 Review** shows approvals. Chat and mail are separate from project tools. **9 Tavern** uses an independent roleplay save. **8 Tools** checks CLI versions. Updates require a separate **Y** confirmation.
+5. In the office, press **D** for a local project overview. **R** drafts an assessment and **T** drafts read-only checks. On **3 Tasks**, use **F** to filter, **O** to jump upstream and **T** on an approved development task to assign a verification. Check the person and scope before confirming with **F2**.
+6. Try **F** for 78 moves, **I** for a care gesture, **K** for two desks. Press **Tab** to change partners, **End** for a paper plane, **Enter** to play locally. **C** or **M** in the duo picker drafts an editable conversation or internal mail. Press **F2** to start the model turns. Click a delivery or press **O** to read it. **V** then **T** plays the full reel.
 
 ## 安装与创建项目
 
@@ -69,9 +76,9 @@ coco
 | `.\Boss.cmd --rp` 或 `.\COCO.cmd --rp` | 直接进入 RP 酒馆，首次打开有《雨灯酒馆》和两名角色 |
 | `.\COCO.cmd --check` | 只查看 CLI 的本机版本、最新版本及更新条件 |
 
-[办公室](COCO-Boss.png) · [同事聊天](COCO-Chat.png) · [转为任务](COCO-Task.png) · [模型列表](COCO-Models.png) · [酒馆](COCO-RP.png) · [酒馆有声回放](COCO-RP.mp4) · [拟声试听](COCO-Voice.wav) · [16 人动画](COCO-Live-16.mp4)
+[办公室](COCO-Boss.png) · [同事聊天](COCO-Chat.png) · [转为任务](COCO-Task.png) · [只读验收](COCO-Work.png) · [模型列表](COCO-Models.png) · [酒馆](COCO-RP.png) · [酒馆有声回放](COCO-RP.mp4) · [拟声试听](COCO-Voice.wav) · [动作库](COCO-Moves.png)
 
-界面截图由终端实际输出的 ANSI 画面渲染，人物和对话来自独立测试账册。模型截图使用示例 Harness 列表。视频保留此前版本的界面，酒馆视频回放了两次 Codex Luna 回复，省略模型等待时间，声音由程序根据台词生成。示例对话不会写进你的存档。
+截图和新版视频由程序的 ANSI 终端输出渲染，使用独立测试账册。工位视频里的邮件是演示台词，音效由 COCO 生成。聊天截图记录了两名 Codex Luna 员工的实际对话。模型截图使用示例 Harness 列表。酒馆视频保留此前界面，回放了两次 Luna 回复，略去模型等待时间。
 
 ## 工作台按键
 
@@ -105,7 +112,22 @@ coco
 
 检查负责人、类型、标题和提示词。按 **F2** 加入队列，Esc 取消并回到原来的输入位置。编辑单个字段时先按 F2 结束编辑。可在 **3 任务** 看当前阶段和报告，**4 审批** 处理请示与交付，**6 邮箱** 查看员工发给老板的内部邮件。验证步骤若需写缓存或构建产物，可能需要另派开发任务。
 
+办公室按 **D** 打开工作简报。左栏列出待批、受阻、执行中的工作和最近八项交付。右栏显示本地识别到的技术栈、入口、文档、测试和建议命令。**Tab** 换栏，**F5** 重新扫描，**Y** 复制简报。扫描有深度和数量上限，会跳过隐藏目录、联接点和网络共享。只检查文件名和有限大小的 package.json，不运行项目脚本。**R** 起草调研任务，**T** 起草只读验收。
+
+- 在 **3 任务** 按 **F** 切换未结项、需要处理、工作单、往来、已交付等筛选。**O** 查阻塞来源或上游，**]** 看待启动的下一单。开发单获批后，独立验收单才能开始。上游失败、离职交接或取消时，下游会注明原因和工单号。重试仍需等上游完成。对于被否决或取消的前置任务，可由老板在紧接的下一单按 **J** 重新指派。
+- 已批准的开发单按 **T** 发起验收，优先选择另一位有测试职责的员工。已有验收单在处理时，T 直接打开原单。核对人选与验收内容后按 **F2**。验收保留前置任务、交付报告与最近的执行记录。普通项目核对当前目录，旧版独立工作树任务仍关联原工作树，核对仓库、分支和交付快照，发现变化时停止验收。验收也需走审批。
+- 员工在工作报告里请同事协作时，首封回信或首条回应会优先于该单的自动审批处理。报告显示关联的同事反馈。按 **C** 或 **M** 可打开最近的相关聊天或邮件。协作消息可征求建议，不能充当其他员工运行过测试的凭证。员工的会话私记仅在本人继续同一段对话时提供。
+
+<details>
+<summary>查看聊天转派工表单和一次实际验收</summary>
+
 ![把聊天草稿转为调研任务](COCO-Task.png)
+
+在独立的咖啡角示例项目中，总经理组建了开发和测试团队并拆单。开发员工提交实现并征求测试建议。经理批准开发单后，测试员工独立运行 `node smoke.cjs`，通过 4 项断言。下图展示开发与验收的依赖关系，以及测试员工和审批人各自的命令退出码。三人均使用 Codex `gpt-6-luna`。
+
+![测试员工的只读验收与经理审批记录](COCO-Work.png)
+
+</details>
 
 ### 沟通与情绪
 
@@ -113,7 +135,25 @@ coco
 - 聊天、邮件和人事提案使用单独的工作目录。会话带有本机时间和时区偏移，问时间不需要授权。聊天中的口头同意不会开启命令执行。宽屏会在右栏显示收件员工、当前模型和在办任务。
 - 工作队列一次处理一轮，老板发给员工的直接消息或邮件另有一个回复名额。多条直接消息按顺序处理，避免回复串线。保持工作台打开。会话中按 **!** 看运行详情，失败或中断后按 **R** 重试，暂停派工后按 **P** 恢复。异常退出时仍在执行、尚未答复的直接消息，下次启动最多自动恢复一次。手动停止的轮次和中断的开发任务需手动重试。
 - 同事聊天最多三轮，邮件一发一回。默认有两名以上在职员工时可在空闲期主动聊天，每半小时最多一组，每天最多四组。按 7 可关闭。**主动聊天、派工、审批和酒馆接话都会实际调用模型并消耗额度。**
-- 工位随执行、沟通、等待、审批和情绪变化。按 Tab 查看公司动态，V 看动作演示，W 看静态工位照。
+- 草稿按会话和收件人分别保留在本次运行中。滚动查看旧消息时，新消息不会把阅读位置拉回底部。按 **End** 回到最新消息。系统批复、离职通知与员工回复不会自动填进任务正文。
+- 工位随执行、沟通、等待、审批和情绪变化。按 **Tab** 查看公司动态，**V** 看动作演示，**W** 看静态工位照。
+
+### 隔桌互动
+
+在 **1 办公室** 用方向键选人，或从 **2 员工** 打开档案。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 扔纸团 | **K** 选联动，**Tab** 换搭档，**Enter** 开始。两位在职员工就能玩，搭档不在同一页也可以 |
+| 传纸飞机 | **K → End → Enter**。联动还包括飞鸽传书、表情接龙、滑板咖啡和接力比心 |
+| 让这两位真聊几句 | 在联动选择页按 **C** 或 **M**，带入人选和与动作相关的可编辑话题。核对后按 **F2** 发起，Esc 取消 |
+| 看谁给谁发了什么 | 同事内部邮件用信鸽送达，聊天用气泡传递。点击空中的信件、气泡或底部提示，或按 **O** 进入对应会话。错过时按 Tab 看公司动态 |
+| 给员工打气 | **I** 选摸头、送花等动作，按 **Enter** 互动。会舒缓压力，员工档案保留最近的关怀，员工本人一天内与老板聊天时可自然提起 |
+| 看动作、换人、收藏 | **F** 打开动作库，数字 **1–8** 或左右键切换分类。上下键、滚轮或鼠标选择，Tab 换人，**S** 收藏或取消收藏，第 8 栏查看收藏。点击时间线定位，句号逐帧查看 |
+
+**看动画、播放联动和关怀动作都在本机完成，不会创建工单、发出消息或调用模型。** 开启主动聊天后，空闲工位还会偶尔互传小物件。自动聊天有独立的频率限制，按 **7** 可关闭。老板可单独打开聊天和邮箱，邮件不会发往外部地址。
+
+![动作库中的猫踩键盘](COCO-Moves.png)
 
 ## RP 酒馆
 
@@ -166,7 +206,7 @@ coco
 
 Claude 和 Gemini 采用本机配置，列表不代表账号可用额度。自定义适配器输出 UTF-8 JSON，可返回字符串数组、`{"models":[{"id":"studio/code"}]}` 或 `{"data":[{"id":"studio/code"}]}`。隐藏项、禁用项、无效 ID 和重复项会被排除。若适配器只支持手填 ID，按 M 即可。
 
-Codex 的默认连接使用临时会话，聊天和人事提案禁用本地命令，调研、验证、审批只读，开发可写入工作区。任务流转记录会列出收到的命令执行统计。自定义提供商、指定了其他服务地址或握手不兼容时会改用 `codex exec`。已送出的请求不会再通过另一条通道自动重发。若本机需要固定使用 CLI，可在启动前设 `$env:COCO_CODEX_TRANSPORT='cli'`。酒馆保持独立的只读调用。
+Codex 的默认连接使用临时会话，聊天和人事提案禁用本地命令，调研、验证、审批只读，开发可写入工作区。两条通道都会从 Codex 返回的事件中记录命令次数、退出状态和可识别的项目相对路径。执行记录不保存命令原文、输出或文件补丁。只通过命令行修改且没有产生文件变更事件的路径可能不会列出。自定义提供商、指定了其他服务地址或握手不兼容时会改用 `codex exec`。已送出的请求不会再通过另一条通道自动重发。若本机需要固定使用 CLI，可在启动前设 `$env:COCO_CODEX_TRANSPORT='cli'`。酒馆保持独立的只读调用。
 
 自定义执行器需将 `COCO_HARNESS_EXE` 指向可信的本地 exe。通过 `--model` 和 `--sandbox read-only|workspace-write` 传参，以 UTF-8 标准输入传递提示词。适配器负责实施权限限制。成功退出码为 0，标准输出按提示词返回 JSON。公司任务包含 `text`、`decision`、`memory`、`mood`。组织方案增加 `members`，拆单增加 `tasks`，审批决定为 `approve`、`revise` 或 `up`。酒馆只读取 `text`、`mood`、`memory`。开发轮次限时 30 分钟，其他轮次 6 分钟。
 
@@ -178,15 +218,17 @@ Codex 的默认连接使用临时会话，聊天和人事提案禁用本地命�
 
 ## 工位图鉴和动作
 
-运行 `Office.cmd` 看 16 张静态工位照。也可以在 `COCO.cmd` 的图鉴、角色档案或花名册按 W，分别查看全员、单人或已招聘员工。角色和图鉴共用 `staff.txt` 中的点阵，桌椅可以左右翻转，人物保持原方向。工位图鉴和动作演示仅保留角色原色，窗景、桌椅、屏幕和道具都用黑白灰绘制。左右键翻页，Enter 放大，Q 返回。
+运行 `Office.cmd` 看 16 张静态工位照。也可以在 `COCO.cmd` 的图鉴、角色档案或花名册按 W，分别查看全员、单人或已招聘员工。角色和图鉴共用 `staff.txt` 中的点阵，桌椅可以左右翻转，人物保持原方向。静态工位保留角色原色与灰阶布景。动态模式为动物、工具和同事之间传递的物件单独上色。左右键翻页，Enter 放大，Q 返回。
 
-在总览、档案、花名册按 V 或运行 `Office.cmd --live` 查看动作。16 个原型都支持 18 种动作，W 保留静态图鉴。建议 Windows Terminal 的 CMD 窗口宽 121 列、高 36 行，每页最多四个工位。[观看新版动作预览](COCO-Live-16.mp4)。
+在总览、档案、花名册按 V 或运行 `Office.cmd --live` 查看动作。16 个原型都能演出全部 **78 种动作**。每段编排 **72 帧**，目标为每秒 18 帧、每轮 4 秒。终端输出繁忙时按时钟前进，可能跳帧。W 保留静态图鉴。建议 Windows Terminal 的 CMD 窗口宽 121 列、高 36 行，每页最多四个工位。[观看新版动作预览](COCO-Live-16.mp4)。
 
 ### 动作演示按键
 
 | 操作 | 按键 |
 |---|---|
 | 选择工位 | 1–4 或 Tab |
+| 依次看完全部动作 | T 开始连播，再按 T 锁定当前动作 |
+| 动作库与收藏 | F 打开，S 收藏，Enter 锁定动作，Esc 返回 |
 | 翻页 | 左右方向键或 P / N |
 | 切换并循环选中员工的动作 | 上下方向键或 K / J |
 | 单人放大或返回多人工位 | Enter 或 Z |
@@ -197,13 +239,11 @@ Codex 的默认连接使用临时会话，聊天和人事提案禁用本地命�
 | 切换全员和在职名册 | M |
 | 返回原页面或退出演示 | Q 或 Esc |
 
-动作有写代码、摸鱼、跑测试、同事交流、排查故障、喝咖啡、打瞌睡、审文档、想点子、发布上线、玩游戏、浇花、开语音会、伸懒腰、吃拉面、庆祝、传纸飞机和打印报告，共 18 种。每段约 4 秒。自动巡场每 12 秒翻页，手动选座后按 A 可恢复。
+工作 10 种，日常 8 种，关怀 6 种，创作 16 种，动物 16 种，休闲 16 种，双人联动 6 种。可以看同事折纸、敲鼓、让猫踩键盘，也能让两边工位接住和回传道具。四工位连播共 21 屏，约 84 秒。小窗口会重新分页。普通自动巡场每 12 秒翻页，手动选座后按 A 恢复。
 
-横向相邻的同事可以互传信封、接纸飞机，单人视图会在自己的屏幕上完成互动。想马上看纸飞机，在总览按 V 后选 1 号座，按两次 K。名册有空位时会显示休息区和咖啡角，不占招聘名额。窗口高度足够时能看到高架列车。
+图鉴按打开时的花名册排座，空位显示休息区或咖啡角。没有在职员工时可用全部原型演示。演示不代表真实工具进度。工作台及从工作台打开的演示共用公司收藏，独立图鉴的收藏仅限本次运行。
 
-办公室按花名册快照排座。真实工号只在名册演示中出现。所有动作都是本地模拟，不代表工具正在执行任务。没有在职员工时保留全员演示。办公室不写入员工档案。
-
-`Office.cmd` 通过 Windows PowerShell 的 Add-Type 在内存中加载 `office` 和 `company` 下的 C# 代码。无需另装 SDK。点击工位可以放大或还原，点击姓名选座，滚轮翻页。运行时不读取预览图或视频。`COCO-Desks.png` 是全员合照，`Office.png` 是静态图鉴首页，`Office-Live.png` 是动作演示的四人画面，`COCO-Office.mp4` 是动作预览。
+`Office.cmd` 通过 Windows PowerShell 的 Add-Type 在内存中加载 `office` 和 `company` 下的 C# 代码。无需另装 SDK。点击工位可以放大或还原，点击姓名选座，滚轮翻页。运行时不读取预览图或视频。`COCO-Desks.png` 是全员合照，`Office.png` 是静态图鉴首页，`Office-Live.png` 是动作演示的四人画面，`COCO-Office.mp4` 展示办公室互动和程序拟声。
 
 ## 看人和招聘
 
@@ -255,7 +295,7 @@ Office.cmd
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File tests\Check.ps1
 ```
 
-检查总览是否显示 16 位人物，4 号应为黑白虎鲸。正常退出码为 0。离线回归使用临时命令目录和账册，覆盖 CMD 与 PowerShell 启动、中英文布局、鼠标操作、模型选择、项目隔离、人事、审批、交接、聊天转任务、消息恢复、动画、程序拟声、角色卡、酒馆分支与记忆隔离。测试用本地适配器模拟模型列表，不调用模型或更新 CLI。
+检查总览是否显示 16 位人物，4 号应为黑白虎鲸。正常退出码为 0。离线回归使用临时命令目录和账册，覆盖 CMD 与 PowerShell 启动、中英文布局、鼠标操作、模型选择、项目隔离、人事、审批、交接、上游受阻、协作回信、执行记录、聊天转任务、消息恢复、逐帧动作差异、连播、跨页互动、程序拟声、角色卡、酒馆分支与记忆隔离。测试用本地适配器模拟模型列表，不调用模型或更新 CLI。
 
 ## 造型及接入参考
 

@@ -8,6 +8,12 @@ $sources+=Join-Path $PSScriptRoot 'TavernTests.cs'
 $sources+=Join-Path $PSScriptRoot 'ProjectTests.cs'
 $sources+=Join-Path $PSScriptRoot 'ResponseTests.cs'
 $sources+=Join-Path $PSScriptRoot 'InteractionTests.cs'
+$sources+=Join-Path $PSScriptRoot 'ProjectBriefTests.cs'
+$sources+=Join-Path $PSScriptRoot 'RunEvidenceTests.cs'
+$sources+=Join-Path $PSScriptRoot 'WorkflowTests.cs'
+$sources+=Join-Path $PSScriptRoot 'MotionTests.cs'
+$sources+=Join-Path $PSScriptRoot 'TourTests.cs'
+$sources+=Join-Path $PSScriptRoot 'InboxFlowTests.cs'
 Add-Type -LiteralPath $sources -ReferencedAssemblies 'System.Core','System.Web.Extensions','System.Xml','System.Data'
 $folder=Join-Path ([IO.Path]::GetTempPath()) ('COCO-check-'+[guid]::NewGuid().ToString('N'))
 $scratch=New-Item -ItemType Directory -Path $folder
@@ -59,6 +65,9 @@ try {
     if($English){
         $env:COCO_LANG='en'
         [Coco.InteractionTests]::English($root,$scratch.FullName)
+        [Coco.MotionTests]::Run($root,$scratch.FullName)
+        [Coco.TourTests]::Run($root,$scratch.FullName)
+        [Coco.InboxFlowTests]::Run($root,$scratch.FullName)
         return
     }
     $env:COCO_LANG='zh'
@@ -68,6 +77,12 @@ try {
     [Coco.TavernTests]::Run($root,$scratch.FullName)
     [Coco.ProjectTests]::Run($root,$scratch.FullName)
     [Coco.ResponseTests]::Run($root,$scratch.FullName)
+    [Coco.ProjectBriefTests]::Run($root,$scratch.FullName)
+    [Coco.RunEvidenceTests]::Run($scratch.FullName)
+    [Coco.WorkflowTests]::Run($root,$scratch.FullName)
+    [Coco.MotionTests]::Run($root,$scratch.FullName)
+    [Coco.TourTests]::Run($root,$scratch.FullName)
+    [Coco.InboxFlowTests]::Run($root,$scratch.FullName)
     $adapter=Join-Path $scratch.FullName 'example harness.exe'
     Add-Type -LiteralPath (Join-Path $PSScriptRoot 'HarnessFixture.cs') -OutputAssembly $adapter -OutputType ConsoleApplication
     [Coco.InteractionTests]::Run($root,$scratch.FullName,$adapter)
@@ -76,6 +91,7 @@ try {
     Test-CocoLauncher
     if(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue){
         [Coco.CompanyTests]::VerifyPr($root,$scratch.FullName)
+        [Coco.WorkflowTests]::VerifyDeliveries($root,$scratch.FullName)
     }else{Write-Warning 'Git is not installed. PR flow not tested.'}
 } finally {
     $env:COCO_LANG=$originalLanguage

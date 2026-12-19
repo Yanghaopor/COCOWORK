@@ -73,17 +73,68 @@
             }
             throw new InvalidOperationException(L.T("找不到可用的 ")+name+L.T("，请检查安装目录和 PATH。"));
         }
+        const int OutputLimit=4000000;
+        // Process.WaitForExit() with no timeout also waits for redirected
+        // handles inherited by grandchildren. Read and bound each pipe ourselves.
+        sealed class Lines {
+            readonly StreamReader source;
+            readonly char[] buffer=new char[4096];
+            int start,count;
+            public Lines(StreamReader reader){source=reader;}
+            public async Task<string> Next(){
+                StringBuilder line=null;
+                for(;;){
+                    if(start==count){
+                        count=await source.ReadAsync(buffer,0,buffer.Length).ConfigureAwait(false);
+                        start=0;
+                        if(count==0)return line==null?null:line.ToString().TrimEnd('\r');
+                    }
+                    int end=Array.IndexOf(buffer,'\n',start,count-start);
+                    int size=(end<0?count:end)-start;
+                    if(line==null)line=new StringBuilder();
+                    if(line.Length+size>=OutputLimit)throw new InvalidDataException(L.T("输出超出 4 MB，无法可靠保存。"));
+                    line.Append(buffer,start,size);
+                    start=end<0?count:end+1;
+                    if(end>=0)return line.ToString().TrimEnd('\r');
+                }
+            }
+            public async Task Drain(Action<string> consume){
+                for(;;){
+                    string line=await Next().ConfigureAwait(false);
+                    if(line==null)return;
+                    consume(line);
+                }
+            }
+        }
+        bool Wait(Task task,int milliseconds){
+            var clock=Stopwatch.StartNew();
+            while(!task.IsCompleted){
+                if(cancelled)throw new OperationCanceledException();
+                int remaining=milliseconds-(int)clock.ElapsedMilliseconds;
+                if(remaining<=0)return false;
+                try{task.Wait(Math.Min(100,remaining));}
+                catch(AggregateException){break;} // Unwrap the original exception below.
+            }
+            if(cancelled)throw new OperationCanceledException();
+            task.GetAwaiter().GetResult();
+            return true;
+        }
         static void Kill(Process p){
             if(p==null || p.HasExited)return;
-            using(var child=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"taskkill.exe"),"/T /F /PID "+p.Id){
-                UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true
-            })){child.WaitForExit(4000);}
-            if(!p.HasExited)p.Kill();
+            try{
+                using(var child=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"taskkill.exe"),"/T /F /PID "+p.Id){
+                    UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true
+                })){child.WaitForExit(4000);}
+            }catch(System.ComponentModel.Win32Exception e){Debug.WriteLine("taskkill: "+e.NativeErrorCode);}
+            try{if(!p.HasExited)p.Kill();}
+            catch(InvalidOperationException){if(!p.HasExited)throw;}
+            catch(System.ComponentModel.Win32Exception){if(!p.HasExited)throw;}
         }
         public void Cancel(){cancelled=true;lock(gate)Kill(process);}
         void Begin(Process p){
             lock(gate){
                 if(cancelled)throw new OperationCanceledException();
+                Company.Require(process==null,L.Pick("执行器正忙。","This runner is busy."));
                 p.Start();process=p;
             }
         }
@@ -91,6 +142,16 @@
             lock(gate){try{Kill(p);}finally{process=null;}}
         }
         public string Run(string exe,string args,string dir,string input,int seconds){
+            return Execute(exe,args,dir,input,seconds,false,false);
+        }
+        void ChannelNotice(string text){
+            // Both exec streams can carry transient notices. Only surface a bounded counter.
+            if(text.StartsWith("Reconnecting",StringComparison.Ordinal) || text.StartsWith("ERROR: Reconnecting",StringComparison.Ordinal)){
+                var n=Regex.Match(text,@"^(?:ERROR: )?Reconnecting\.{0,3} +([0-9]{1,3}/[0-9]{1,3})(?![0-9])");
+                Step=L.T("等待重连")+(n.Success?" "+n.Groups[1].Value:"");
+            }else if(text.Contains("Falling back from WebSockets"))Step=L.T("思考中");
+        }
+        string Execute(string exe,string args,string dir,string input,int seconds,bool codex,bool events){
             Company.Require(Directory.Exists(dir),L.T("工作目录不存在。"));
             var start=new ProcessStartInfo(exe,args){
                 UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=dir,
@@ -101,33 +162,47 @@
             start.EnvironmentVariables["GIT_TERMINAL_PROMPT"]="0";
             using(var p=new Process{StartInfo=start}){
                 var output=new StringBuilder();var errors=new StringBuilder();
-                p.OutputDataReceived+=(s,e)=>{if(e.Data!=null && output.Length<4000000)output.AppendLine(e.Data);};
-                p.ErrorDataReceived+=(s,e)=>{
-                    if(e.Data==null)return;
-                    if(errors.Length>9000)errors.Remove(0,5000);
-                    errors.AppendLine(Company.Cut(e.Data,500));
-                    if(e.Data.StartsWith("ERROR: Reconnecting"))Step=L.T("等待重连")+Regex.Match(e.Data,@" \d+/\d+").Value;
-                    if(e.Data.Contains("Falling back from WebSockets"))Step=L.T("思考中");
-                    if(e.Data=="exec")Step=L.T("操作项目");
-                };
+                var stream=events?new CliEvents(this,dir):null;
                 Begin(p);
                 try {
-                    p.BeginOutputReadLine();p.BeginErrorReadLine();
+                    var stdout=new Lines(p.StandardOutput).Drain(line=>{
+                        if(stream!=null){stream.Consume(line);return;}
+                        if(output.Length+line.Length+2>=OutputLimit)
+                            throw new InvalidDataException(L.T("输出超出 4 MB，无法可靠保存。"));
+                        output.AppendLine(line);
+                    });
+                    var stderr=new Lines(p.StandardError).Drain(line=>{
+                        if(!codex){
+                            if(errors.Length>9000)errors.Remove(0,5000);
+                            errors.AppendLine(Company.Cut(line,500));
+                        }
+                        if(codex)ChannelNotice(line);
+                        if(line=="exec")Step=L.T("操作项目");
+                    });
                     byte[] data=Utf8.GetBytes(input??"");
-                    var write=p.StandardInput.BaseStream.WriteAsync(data,0,data.Length);
-                    if(!write.Wait(15000))throw new TimeoutException(L.T("输入超时。"));
+                    if(!Wait(p.StandardInput.BaseStream.WriteAsync(data,0,data.Length),15000))
+                        throw new TimeoutException(L.T("输入超时。"));
                     p.StandardInput.Close();
-                    if(!p.WaitForExit(seconds*1000))throw new TimeoutException(L.T("超过运行时限。请检查网络、登录和工作目录。"));
-                    p.WaitForExit();
-                    if(cancelled)throw new OperationCanceledException();
+                    var timer=Stopwatch.StartNew();
+                    while(!p.WaitForExit(100)){
+                        if(cancelled)throw new OperationCanceledException();
+                        if(stdout.IsFaulted)stdout.GetAwaiter().GetResult();
+                        if(stderr.IsFaulted)stderr.GetAwaiter().GetResult();
+                        if(timer.ElapsedMilliseconds>=seconds*1000L)
+                            throw new TimeoutException(L.T("超过运行时限。请检查网络、登录和工作目录。"));
+                    }
+                    if(!Wait(Task.WhenAll(stdout,stderr),3000))
+                        throw new TimeoutException(L.Pick("子进程未关闭输出通道，已停止等待。","A child kept an output pipe open. Stopped waiting."));
                     if(p.ExitCode!=0){
                         string why=errors.ToString().Split('\n').LastOrDefault(x=>Regex.IsMatch(x,"^(ERROR:|fatal:|error:|Error:|.*[Uu]nauthorized)"))??L.T("请在终端核对该工具的登录、模型与权限。");
                         why=Regex.Replace(why,@"(https?://\S+|sk-\S+|Bearer\s+\S+)",L.T("[已隐藏]"));
                         throw new InvalidOperationException(Path.GetFileName(exe)+L.T(" 退出码 ")+p.ExitCode+" · "+Company.Cut(why,250));
                     }
-                    Company.Require(output.Length<4000000,L.T("输出超出 4 MB，无法可靠保存。"));
-                    return output.ToString().Trim();
-                }finally{End(p);}
+                    return stream==null?output.ToString().Trim():stream.Reply();
+                }finally{
+                    try{End(p);}
+                    finally{p.StandardOutput.Dispose();p.StandardError.Dispose();}
+                }
             }
         }
         public string Git(string dir,string args){return Run(Find("git"),args,dir,"",90);}
@@ -136,6 +211,7 @@
             Company.Require(ModelCatalog.Valid(person.Model),L.T("模型 ID 无效。"));
             string model=Quote(person.Model);
             string exe,args;
+            bool codex=person.Engine=="Codex",events=codex && !roleplay && !conversation;
             switch(person.Engine){
                 case "Codex":
                     if(!roleplay && !UseCli){
@@ -144,7 +220,7 @@
                     }
                     exe=Find("codex");
                     args="exec --ephemeral --no-subagents --skip-git-repo-check --color never --model "+model+
-                        (roleplay?" --ignore-user-config":"")+
+                        (events?" --json":"")+(roleplay?" --ignore-user-config":"")+
                         (roleplay || conversation?" --disable shell_tool --disable unified_exec --disable apps --disable plugins":"")+
                         " --sandbox "+(write?"workspace-write":"read-only")+" -";
                     if(exe.EndsWith(".js")){args=Quote(exe)+" "+args;exe=Find("node");}
@@ -165,7 +241,7 @@
                 default: throw new InvalidOperationException(L.T("执行器不可用。"));
             }
             Step=write?L.T("开发中"):L.T("思考中");
-            string output=Run(exe,args,dir,prompt,write?1800:360);
+            string output=Execute(exe,args,dir,prompt,write?1800:360,codex,events);
             Company.Require(output.Length>0,L.T("模型没有返回内容。"));
             return output;
         }

@@ -16,7 +16,12 @@
                 Require(a.members.Count(x=>x.id<0)<=w.Limit,L.T("超过老板设定的增聘上限。"));
             }
             int next=NextId();
-            var ids=a.members.ToDictionary(x=>x.id,x=>x.id<0?next++:x.id);
+            var ids=new Dictionary<int,int>();
+            foreach(var x in a.members){
+                if(x.id>0){ids.Add(x.id,x.id);continue;}
+                while(System.IO.Directory.Exists(PersonDir(next)))next++;
+                ids.Add(x.id,next++);
+            }
             var proposed=new List<Employee>();
             foreach(var x in a.members){
                 var p=x.id>0?Copy(Live(x.id)):new Employee{Id=ids[x.id],Lead=w.Owner};
@@ -51,6 +56,8 @@
                 }
             }else{
                 var plan=BuildChart(w,a);
+                Require(!plan.Any(p=>RoleInUse(p.Id,w)),
+                    L.Pick("方案涉及正在工作的员工，请等当前轮次结束后批准。","Wait for affected employees to finish their current turns before approving."));
                 int hires=plan.Count(p=>Get(p.Id)==null);
                 if(hires>0)Require(Staff.Count()+hires<=Capacity(),L.T("当前资源不足，无法按方案增聘。请退回缩编或稍后批准。"));
                 foreach(var p in plan){
@@ -61,26 +68,58 @@
                 if(w.Kind=="架构")ReRoute();
             }
         }
+        // Older ledgers may contain a malformed proposal saved before validation.
+        static Answer ReadProposal(string result){
+            try{return Answer.Parse(result,true);}
+            catch(System.IO.InvalidDataException){return null;}
+            catch(InvalidOperationException){return null;}
+        }
         public string Report(Work w){
             var b=new StringBuilder();
             b.AppendLine(w+"   ·   "+L.T(w.State)+"   ·   "+Name(w.Owner));
             b.AppendLine(w.Created+"   "+w.LastModel);
             b.AppendLine(w.Project+(w.Pr?"   /   PR":""));
-            if(w.After>0)b.AppendLine(L.T("前置任务  ")+Job(w.After)+" · "+L.T(Job(w.After).State));
+            var next=NextAssignment(w);
+            if(next!=null)b.AppendLine(L.Pick("下游  ","Next  ")+NextStepLabel(next)+(w.Closed?"":L.Pick("   ·   本单批准后启动","   ·   Starts after this delivery is approved")));
+            if(w.After>0){
+                var prior=Job(w.After);
+                string label=ValidPredecessor(w,prior)?prior+" · "+L.T(prior.State):
+                    "#"+w.After+" · "+L.Pick("记录缺失或不属于本任务组","Missing or outside this task group");
+                b.AppendLine(L.T("前置任务  ")+label);
+            }
+            if(w.BlockedBy>0 && (w.State=="前置终止" || w.State=="前置受阻")){
+                var blocker=Job(w.BlockedBy);
+                string hint=!ValidPredecessor(w,blocker)?
+                    L.Pick("依赖记录异常，请核对任务链。","Check the task chain for a broken dependency."):
+                    w.State=="前置终止"?L.Pick("请先处理已终止任务的下一单。","Reassign the first task after the stopped job."):
+                    L.Pick("请先恢复上游任务。","Resume the upstream job first.");
+                b.AppendLine(L.Pick("阻塞来源  #","Blocked by  #")+w.BlockedBy+"  "+hint);
+            }
             b.AppendLine("\r\n"+w.Brief);
             if(w.Error!="")b.AppendLine(L.T("\r\n运行提示\r\n")+w.Error);
-            if(w.Result!="" && w.Proposal){
-                var a=Answer.Parse(w.Result,true);b.AppendLine("\r\n"+a.text);
-                if(w.Kind=="拆单" && a.tasks!=null){
-                    foreach(var t in a.tasks.Where(x=>x!=null))b.AppendLine("\r\n"+Name(t.owner)+" · "+t.title+"  "+L.T(t.kind)+"\r\n"+t.brief);
-                }else if(a.members!=null){
-                    foreach(var x in a.members.Where(x=>x!=null)){
-                        var lead=a.members.FirstOrDefault(m=>m!=null && m.id==x.lead);
-                        b.AppendLine("\r\n"+(x.id<0?L.T("[增聘] "):"")+x.name+"  ·  "+x.unit+" / "+x.title+"  →  "+(lead==null?L.T("老板"):lead.name));
-                        b.AppendLine(x.trait+"\r\n"+x.duties);
+            if(!string.IsNullOrEmpty(w.Result) && w.Proposal){
+                var a=ReadProposal(w.Result);
+                if(a==null)b.AppendLine(L.Pick("原方案内容无效，无法展示。请退回重做。","The stored proposal cannot be displayed. Request a revision."));
+                else{
+                    b.AppendLine("\r\n"+a.text);
+                    if(w.Kind=="拆单" && a.tasks!=null){
+                        foreach(var t in a.tasks.Where(x=>x!=null))b.AppendLine("\r\n"+Name(t.owner)+" · "+t.title+"  "+L.T(t.kind)+"\r\n"+t.brief);
+                    }else if(a.members!=null){
+                        foreach(var x in a.members.Where(x=>x!=null)){
+                            var lead=a.members.FirstOrDefault(m=>m!=null && m.id==x.lead);
+                            b.AppendLine("\r\n"+(x.id<0?L.T("[增聘] "):"")+x.name+"  ·  "+x.unit+" / "+x.title+"  →  "+(lead==null?L.T("老板"):lead.name));
+                            b.AppendLine(x.trait+"\r\n"+x.duties);
+                        }
                     }
                 }
-            }else if(w.Result!="")b.AppendLine("\r\n"+(w.Request?L.T("请示"):L.T("工作结果"))+"\r\n"+w.Result);
+            }else if(!string.IsNullOrEmpty(w.Result))b.AppendLine("\r\n"+(w.Request?L.T("请示"):L.T("工作结果"))+"\r\n"+w.Result);
+            CollaborationSummary(b,w);
+            var current=running.FirstOrDefault(r=>r.Job==w);
+            if(current!=null){
+                string live=EvidenceSection(current);
+                if(live!="")b.AppendLine("\r\n"+L.Pick("本轮执行记录","Current run")+"\r\n"+live);
+            }
+            if(!string.IsNullOrEmpty(w.RunEvidence))b.AppendLine("\r\n"+L.Pick("执行记录","Run history")+"\r\n"+w.RunEvidence.TrimEnd());
             if(w.Evidence!="")b.AppendLine("\r\n"+w.Evidence);
             b.AppendLine(L.T("\r\n流转记录\r\n")+w.Log);
             return b.ToString();

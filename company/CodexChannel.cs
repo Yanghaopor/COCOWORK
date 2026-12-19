@@ -4,24 +4,84 @@
     using System.Diagnostics;
     using System.IO;
     using System.Linq;
-    using System.Threading.Tasks;
     using Map=System.Collections.Generic.Dictionary<string,object>;
 
     // One short-lived stdio session per request. The CLI owns credentials and
     // provider endpoints. Never replay a turn once its input was handed off.
     internal sealed partial class AgentRun {
         enum Access { Messages, Read, Write }
-        public int Commands {get;private set;}
-        public int CommandErrors {get;private set;}
         static bool UseCli {get{return string.Equals(Environment.GetEnvironmentVariable("COCO_CODEX_TRANSPORT"),"cli",StringComparison.OrdinalIgnoreCase);}}
+        static Map ParsePacket(System.Web.Script.Serialization.JavaScriptSerializer json,string line){
+            // JavaScriptSerializer can put the original wire text in a parse error.
+            // Do not carry that text into a user-facing work record.
+            try{
+                var value=json.Deserialize<Map>(line);
+                if(value!=null)return value;
+            }catch(Exception ex){
+                if(!(ex is ArgumentException || ex is InvalidOperationException || ex is FormatException ||
+                     ex is OverflowException || ex is InvalidCastException))throw;
+            }
+            throw new InvalidDataException(L.Pick("Codex 返回的事件格式无效。","Invalid event from Codex."));
+        }
+        static bool AnswerPhase(Map item){
+            string phase=Value(item,"phase");
+            return phase=="" || phase=="final_answer";
+        }
+        void StartedItem(Map item){
+            switch(Value(item,"type")){
+                case "commandExecution":case "command_execution":Step=L.Pick("运行命令","Running a command");break;
+                case "fileChange":case "file_change":Step=L.Pick("修改文件","Editing files");break;
+                case "agentMessage":case "agent_message":Step=L.T("正在回复");break;
+                default:Step=L.T("思考中");break;
+            }
+        }
+        // exec --json uses dotted event names and snake_case item fields.
+        // Stream each packet so a large command transcript never becomes a reply.
+        sealed class CliEvents {
+            readonly System.Web.Script.Serialization.JavaScriptSerializer json=Company.Json();
+            readonly AgentRun owner;
+            readonly string dir;
+            string answer="";
+            bool active,complete,failed;
+            public CliEvents(AgentRun run,string folder){owner=run;dir=folder;}
+            public void Consume(string line){
+                if(string.IsNullOrWhiteSpace(line) || complete || failed)return;
+                var packet=ParsePacket(json,line);
+                string type=Value(packet,"type");
+                if(type=="error"){owner.ChannelNotice(Value(packet,"message"));return;}
+                if(type=="turn.started"){active=true;owner.Step=L.T("思考中");return;}
+                if(!active)return;
+                var item=Get(packet,"item") as Map;
+                switch(type){
+                    case "item.started":owner.StartedItem(item);break;
+                    case "item.completed":
+                        owner.ObserveItem(dir,item);
+                        if(Value(item,"type")=="agent_message" && AnswerPhase(item))answer=Value(item,"text");
+                        owner.Step=L.T("思考中");
+                        break;
+                    case "turn.failed":failed=true;break;
+                    case "turn.completed":complete=true;break;
+                }
+            }
+            public string Reply(){
+                if(!complete || failed || string.IsNullOrWhiteSpace(answer))
+                    throw new InvalidDataException(L.Pick("Codex 未完整返回结果。","Codex did not return a complete response."));
+                return answer.Trim();
+            }
+        }
+
         sealed class Channel {
-            readonly Process child;
+            readonly Stream input;
+            readonly Lines output;
+            readonly Queue<Map> early=new Queue<Map>();
             readonly Stopwatch timer=Stopwatch.StartNew();
             readonly System.Web.Script.Serialization.JavaScriptSerializer json=Company.Json();
             readonly AgentRun owner;
-            int deadline=12000,nextId;
+            int deadline=12000,nextId,packetSize;
             public bool Sent;
-            public Channel(Process process,AgentRun run){child=process;owner=run;}
+            public Channel(Stream stdin,StreamReader stdout,AgentRun run){
+                input=stdin;output=new Lines(stdout);owner=run;
+            }
             int Remaining(){
                 if(owner.cancelled)throw new OperationCanceledException();
                 int left=deadline-(int)timer.ElapsedMilliseconds;
@@ -33,17 +93,19 @@
             }
             void Send(object message){
                 byte[] bytes=Utf8.GetBytes(json.Serialize(message)+"\n");
-                var stream=child.StandardInput.BaseStream;
-                if(!stream.WriteAsync(bytes,0,bytes.Length).Wait(Remaining()))throw Timeout();
-                stream.Flush();
+                int budget=Remaining();
+                if(!owner.Wait(input.WriteAsync(bytes,0,bytes.Length),budget) ||
+                    !owner.Wait(input.FlushAsync(),Remaining()))throw Timeout();
             }
             Map Receive(){
-                Task<string> read=child.StandardOutput.ReadLineAsync();
-                if(!read.Wait(Remaining()))throw Timeout();
+                int budget=Remaining();
+                var read=output.Next();
+                if(!owner.Wait(read,budget))throw Timeout();
                 string line=read.GetAwaiter().GetResult();
-                if(line==null || line.Length>4000000)throw new IOException(L.Pick("Codex 通道已关闭或输出过长。","Codex disconnected or sent too much data."));
-                var packet=json.Deserialize<Map>(line);
-                if(packet==null || packet.ContainsKey("method") && packet.ContainsKey("id"))
+                if(line==null)throw new IOException(L.Pick("Codex 通道已关闭。","Codex disconnected."));
+                packetSize=line.Length;
+                var packet=ParsePacket(json,line);
+                if(packet.ContainsKey("method") && packet.ContainsKey("id"))
                     throw new InvalidDataException(L.Pick("本次对话不能授权工具操作。","Tool requests are unavailable in this conversation."));
                 return packet;
             }
@@ -59,11 +121,21 @@
                 return new InvalidDataException(message);
             }
             public Map Request(string method,object data){
-                int id=++nextId;
+                int id=++nextId,buffered=0;
                 Send(new{id=id,method=method,@params=data});
                 for(;;){
                     var packet=Receive();
-                    if(!object.Equals(Get(packet,"id"),id))continue;
+                    if(!object.Equals(Get(packet,"id"),id)){
+                        // A notification may arrive before turn/start's reply.
+                        // Retain only terminal events until the turn ID is known.
+                        var name=Value(packet,"method");
+                        if(method=="turn/start" && (name=="error" || name=="item/completed" || name=="turn/completed")){
+                            buffered+=packetSize;
+                            if(buffered>OutputLimit || early.Count>=128)throw Failure(null);
+                            early.Enqueue(packet);
+                        }
+                        continue;
+                    }
                     if(packet.ContainsKey("error"))throw Failure(Get(packet,"error") as Map);
                     var result=Get(packet,"result") as Map;
                     if(result==null)throw Failure(null);
@@ -104,37 +176,36 @@
                 owner.Step=L.T("思考中");
                 var parameters=new Map{{"threadId",thread},{"input",new[]{new{type="text",text=prompt}}}};
                 if(access==Access.Messages && model=="gpt-6-luna")parameters["effort"]="low";
-                deadline=access==Access.Messages?120000:access==Access.Read?360000:1800000;
+                deadline=(int)timer.ElapsedMilliseconds+(access==Access.Messages?120000:access==Access.Read?360000:1800000);
                 Sent=true;
                 var turn=Get(Request("turn/start",parameters),"turn") as Map;
                 string id=Value(turn,"id"),answer="";
                 if(id=="")throw Failure(null);
                 for(;;){
-                    var note=Receive();
+                    var note=early.Count==0?Receive():early.Dequeue();
                     var data=Get(note,"params") as Map;
-                    if(Value(data,"threadId")!=thread || Value(data,"turnId")!="" && Value(data,"turnId")!=id)continue;
+                    string method=Value(note,"method");
+                    if(Value(data,"threadId")!=thread || method!="turn/completed" && Value(data,"turnId")!=id)continue;
                     var item=Get(data,"item") as Map;
-                    switch(Value(note,"method")){
+                    switch(method){
                         case "error":
                             if(object.Equals(Get(data,"willRetry"),true)){owner.Step=L.T("等待重连");break;}
                             throw Failure(Get(data,"error") as Map);
                         case "item/agentMessage/delta":owner.Step=L.T("正在回复");break;
-                        case "item/started":
-                            if(Value(item,"type")=="commandExecution")owner.Step=L.Pick("运行命令","Running a command");
-                            if(Value(item,"type")=="fileChange")owner.Step=L.Pick("修改文件","Editing files");
-                            break;
+                        case "item/started":owner.StartedItem(item);break;
                         case "item/completed":
-                            if(Value(item,"type")=="commandExecution"){
-                                owner.Commands++;
-                                if(Value(item,"status")!="completed" || !object.Equals(Get(item,"exitCode"),0))owner.CommandErrors++;
-                                owner.Step=L.T("思考中");
-                            }
-                            if(Value(item,"type")=="agentMessage" && Value(item,"phase")!="commentary")
-                                answer=Value(item,"text");
+                            if(access!=Access.Messages)owner.ObserveItem(dir,item);
+                            if(Value(item,"type")=="agentMessage" && AnswerPhase(item))answer=Value(item,"text");
+                            owner.Step=L.T("思考中");
                             break;
                         case "turn/completed":
                             turn=Get(data,"turn") as Map;
                             if(Value(turn,"id")!=id)break;
+                            var items=Get(turn,"items") as System.Collections.IList;
+                            if(items!=null)foreach(var final in items.OfType<Map>()){
+                                if(access!=Access.Messages)owner.ObserveItem(dir,final);
+                                if(Value(final,"type")=="agentMessage" && AnswerPhase(final))answer=Value(final,"text");
+                            }
                             if(Value(turn,"status")!="completed" || string.IsNullOrWhiteSpace(answer))throw Failure(Get(turn,"error") as Map);
                             return answer.Trim();
                     }
@@ -160,12 +231,15 @@
                 Begin(p);
                 try{
                     p.BeginErrorReadLine();
-                    var channel=new Channel(p,this);
+                    var channel=new Channel(p.StandardInput.BaseStream,p.StandardOutput,this);
                     channel.Initialize();
                     return action(channel);
                 }finally{
                     try{p.StandardInput.Close();p.WaitForExit(500);}
-                    finally{End(p);}
+                    finally{
+                        try{End(p);}
+                        finally{p.StandardOutput.Dispose();}
+                    }
                 }
             }
         }

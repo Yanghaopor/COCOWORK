@@ -69,7 +69,7 @@
             if(form!=null && document=="" && browser==null && form.Edit==null && !form.Picking && models==null && form.Preview!=null)
                 return new[]{"T",L.Pick("试听","Preview voice")};
             if(Modal || writing!=null)return new string[0];
-            if(page==1 && c.Staff.Any() && !news)return new[]{"L",L.Pick("切换模型","Switch model"),"C",L.Pick("聊天","Chat"),"M",L.Pick("邮件","Mail"),"S",L.Pick("拆解项目","Plan"),"B",L.Pick("设计组织","Organize")};
+            if(page==1 && brief==null && c.Staff.Any() && !news)return new[]{"L",L.Pick("切换模型","Switch model"),"S",L.Pick("拆解项目","Plan"),"B",L.Pick("设计组织","Organize")};
             if(page==5 || page==6)return new[]{"[",L.Pick("上一句","Previous"),"]",L.Pick("下一句","Next"),"Tab",L.Pick("切换","Switch"),"L",L.Pick("切换模型","Switch model")};
             if(page==9)return new[]{"L",L.Pick("切换模型","Switch model"),"K",L.Pick("接话","Continue"),"R",L.Pick("重写","Reroll"),"X",L.Pick("安排出场","Cast"),
                 "Tab",L.Pick("换人","Next role"),"J",L.Pick("设定","Scenario"),"O",L.Pick("导出","Export"),

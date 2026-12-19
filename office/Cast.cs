@@ -48,6 +48,13 @@
             return people;
         }
 
+        internal Actor AsEmployee(Employee p){
+            var copy=(Actor)MemberwiseClone();
+            copy.Number=p.Id;copy.Name=p.Name;copy.Role=p.Title;
+            int style=Array.IndexOf(Traits,p.Trait);
+            if(style>=0)copy.Style=style;
+            return copy;
+        }
         public static List<Actor> Hired(List<Actor> catalog, string home) {
             var roster = new List<Actor>();
             if (!Directory.Exists(home)) return roster;

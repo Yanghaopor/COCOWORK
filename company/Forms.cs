@@ -82,7 +82,7 @@
                     c.Fire(id);people.Id=0;people.Detail=false;Toast(p.Name+L.T(" 已离职。"));
                 });
         }
-        void ShowWork(Work w){jobs.Id=w.Id;jobs.Scroll=0;jobs.Detail=true;Go(3);Toast(L.T("已派给 ")+c.Name(w.Owner)+"  /  "+w);}
+        void ShowWork(Work w){taskFilter=0;jobs.Id=w.Id;jobs.Scroll=0;jobs.Detail=true;Go(3);Toast(L.T("已派给 ")+c.Name(w.Owner)+"  /  "+w);}
         static string MessageTitle(string subject,string message){
             if(!string.IsNullOrWhiteSpace(subject))return UI.Fit(UI.One(subject),100);
             string line=message.Trim().Split(new[]{'\r','\n'},2)[0];
@@ -90,21 +90,24 @@
             if(stop>=6)line=line.Substring(0,stop);
             return UI.Fit(UI.One(line),42);
         }
-        void NewTask(int owner=0,bool split=false,string message=null,string subject="",Action submitted=null){
-            bool convert=message!=null;
-            var d=new Sheet(convert?L.Pick("转为任务","Create task"):split?L.T("拆解项目"):L.T("新建任务"),L.T("加入队列"),
+        void NewTask(int owner=0,bool split=false,string message=null,string subject="",Action submitted=null,string preset="",Work prior=null){
+            if(owner!=0)c.Live(owner);
+            bool convert=message!=null && preset=="",prepared=preset!="";
+            var d=new Sheet(prepared?L.Pick("确认派工","Review assignment"):convert?L.Pick("转为任务","Create task"):split?L.T("拆解项目"):L.T("新建任务"),L.T("加入队列"),
                 split?L.T("负责人提交分工计划，审批通过后依次派工。"):c.Data.Pr?L.T("开发在独立工作树执行。"):L.T("开发可直接修改项目文件。审批针对交付结果。调研和验证只读。"));
             var who=d.Person(L.T("负责人"),c.Staff,owner==0?c.Data.Manager:owner);
-            var kind=split?null:d.Choice(L.T("任务类型"),Company.WorkKinds,convert?Array.IndexOf(Company.WorkKinds,"调研"):0);
-            var title=d.Text(L.T("任务名称"),convert?MessageTitle(subject,message):"",100);
+            var kind=split?null:d.Choice(L.T("任务类型"),prepared?new[]{L.T(preset)}:Company.WorkKinds,convert?Array.IndexOf(Company.WorkKinds,"调研"):0);
+            var title=d.Text(L.T("任务名称"),prepared?subject:convert?MessageTitle(subject,message):"",100);
             var brief=d.Text(L.T("任务提示词"),message??"",24000,true,L.T("工作目录  ")+(c.Data.Folder==""?L.T("未选择，请先按 7 设置项目"):c.Data.Folder));
             if(convert){
                 d.Parent=form;d.At=1;
                 d.Note=L.Pick("调研、验证只读。开发可写入项目。请核对任务内容，按 F2 才会派工，Esc 返回会话。",
                     "Research and verification are read-only. Development can write files. F2 queues this task. Esc returns to the conversation.");
             }
+            if(prepared)d.Note=L.Pick("只读任务。按 F2 确认派工，Esc 取消。","Read-only task. F2 to assign, Esc to cancel.");
             d.Submit=()=>{
-                var job=c.Assign(who.Id,split?"拆单":kind.Display,title.Text,brief.Text);
+                var job=prior==null?c.Assign(who.Id,split?"拆单":prepared?preset:kind.Display,title.Text,brief.Text):
+                    c.VerifyDelivery(prior.Id,who.Id,title.Text,brief.Text);
                 if(submitted!=null)submitted();
                 ShowWork(job);
             };
@@ -135,12 +138,16 @@
             string caption=action=="revise"?L.T("退回修改"):action=="approve"?w.Request?L.T("同意请示"):L.T("批准交付"):L.T("否决");
             var d=new Sheet(caption+"  /  "+w,caption,
                 w.Kind=="架构"?L.T("批准后立即执行组织方案，包括增聘。"):w.Kind=="拆单"?L.T("批准后子任务依次执行，开发任务可写文件。"):w.Request?L.T("仅在原有权限内重试，不会提升系统权限。"):L.T("提交后将通过内部邮件告知员工。"));
+            var next=c.NextAssignment(w);
+            if(action=="approve" && !w.Request && next!=null)d.Note=
+                L.Pick("批准本单将解锁下一项  ","Approval will release the next assignment  ")+c.NextStepLabel(next);
             var note=d.Text(action=="revise"?L.T("修改要求"):L.T("批注"),"",5000,true);
             d.Submit=()=>{c.Decide(w,action,note.Text);Toast(L.T("已处理 ")+w);};form=d;
         }
         void HandOff(Work w){
+            var previous=w.After>0?c.Job(w.After):null;
             var d=new Sheet(L.T("安排交接  /  ")+w,L.T("重新派工"),
-                w.After>0 && c.Job(w.After).State!="完成"?L.T("前置任务终止后重新派工，将解除这条依赖。"):L.T("原任务的项目目录和要求保留。"));
+                previous!=null && (previous.State=="取消" || previous.State=="否决")?L.T("前置任务终止后重新派工，将解除这条依赖。"):L.T("原任务的项目目录和要求保留。"));
             var who=d.Person(L.T("新负责人"),c.Staff,w.Owner);
             var note=d.Text(L.T("交接说明"),w.Feedback,6000,true);
             d.Submit=()=>{c.Reassign(w,who.Id,note.Text);Toast(L.T("已重新指派。"));};form=d;

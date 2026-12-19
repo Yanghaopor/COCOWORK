@@ -153,6 +153,10 @@
                 high='\0';
                 string key=Translate(r);
                 for(int n=0;n<Math.Max(1,(int)r.Repeat) && !app.Done;n++)app.Input(key,text);
+                // A navigation key can change the viewport, selected employee or
+                // page capacity. Resolve it before interpreting queued shortcuts.
+                // Ordinary text still arrives in batches for pastes and IME input.
+                if(screen.CursorX<0 || text.Length==0 || (r.Mods&12)!=0)return true;
                 dirty=true;
             }
             return dirty;
@@ -173,9 +177,13 @@
                     width=cols;height=rows;
                     view=app.Render(width,height,(int)(now*Office.FPS/1000));
                     Show(view);revision=app.Revision;
-                    nextFrame=now+(app.Animated?1000/Office.FPS:1000);
+                    // Keep frame boundaries tied to the clock. An input redraw or a
+                    // slow terminal write must not push every following frame back.
+                    nextFrame=app.Animated?((now*Office.FPS/1000+1)*1000+Office.FPS-1)/Office.FPS:now+1000;
                 }
-                Thread.Sleep(12);
+                if(at<used)continue;
+                long wait=Math.Min(nextFrame,nextTick)-clock.ElapsedMilliseconds;
+                Thread.Sleep((int)Math.Max(1,Math.Min(12,wait)));
             }
         }
     }

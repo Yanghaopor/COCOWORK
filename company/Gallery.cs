@@ -7,6 +7,7 @@
     internal sealed class Gallery : IConsoleView, IDisposable {
         readonly string root,home,profiles;
         readonly List<Actor> cast;
+        readonly HashSet<int> favorites=new HashSet<int>();
         readonly ToolPanel tools;
         readonly Terminal terminal;
         readonly Dictionary<char,string> installed=new Dictionary<char,string>();
@@ -55,6 +56,10 @@
         public void Wheel(int x,int direction){
             Input(menu!=null || versions?direction>0?"Down":"Up":direction>0?"N":"P");
         }
+        internal Office Preview(bool photos){
+            string entry=team?"team":selected<0?"all":cast[selected].Key.ToString();
+            return new Office(root,profiles,entry,photos,null,favorites);
+        }
         void Hire(){
             var actor=cast[selected];
             Company.Require(installed.ContainsKey(actor.Key),L.Pick("未在 PATH 找到该命令。","Command not found on PATH."));
@@ -90,9 +95,8 @@
                 if(k=="H" && selected>=0 && !team){Hire();return;}
                 if(k=="S" && selected>=0 && !team){trait=(trait+1)%Actor.Traits.Length;return;}
                 if(k=="W" || k=="V" || k=="O" || k=="L"){
-                    string entry=team?"team":selected<0?"all":cast[selected].Key.ToString();
                     terminal.Nested(()=>{
-                        if(k=="W" || k=="V")Office.Run(root,profiles,entry,k=="W",true);
+                        if(k=="W" || k=="V")Preview(k=="W").Show(true);
                         else Boss.Run(root,home,true,k=="L");
                     });
                     if(k=="O" || k=="L")Refresh();

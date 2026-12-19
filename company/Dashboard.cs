@@ -22,10 +22,19 @@
         DateTime clearAt;
         public bool Done {get;private set;}
         bool Modal {get{return menu!=null || form!=null || question!="" || document!="" || browser!=null;}}
-        public bool Animated {get{return sound.Active || album!=null || models!=null && models.Loading!=null || !Modal && (page<=2 || page==8 && Tools.Busy || page==9 || c.Busy);}}
+        public bool Animated {get{
+            if(menu!=null)return false;
+            if(moves!=null)return moves.Animated;
+            if(album!=null)return album.Animated;
+            bool desks=page==1 && brief==null && (!news || width>=110);
+            bool portrait=page==2 && end-top>=20 && (width>=SplitAt || people.Detail);
+            return sound.Active || models!=null && models.Loading!=null || !Modal && (desks || portrait || page==8 && Tools.Busy || page==9 || c.Busy);
+        }}
         public int TickDelay {get{return sound.Pending?35:200;}}
         public Dashboard(Company company,IAudio output=null){
-            c=company;Tools=new ToolPanel(c.Root);posted=c.Data.Posts.Count;sound=new Speech(c.Root,output??new WaveOutput());
+            c=company;
+            savedMoves.UnionWith(c.Data.SavedMoves.Where(i=>i>=0 && i<Scene.Actions.Length));
+            Tools=new ToolPanel(c.Root);posted=seenPosts=c.Data.Posts.Count;sound=new Speech(c.Root,output??new WaveOutput());
             if(c.Space!=null && c.Space.Created)
                 Toast(L.T("项目已创建    7 填写项目要求    ")+(c.Staff.Any()?L.T("S 拆解项目    N 派工"):L.T("H 招聘第一位员工")));
         }
@@ -64,7 +73,11 @@
             Safe(()=>view.Click(x,y));
         }
         public void Wheel(int x,int delta){
-            if(album!=null && menu==null){Input(delta>0?"N":"P");return;}
+            if((album!=null || moves!=null) && menu==null){Input(delta>0?"N":"P");return;}
+            if(!Modal && page==1 && brief!=null){
+                if(briefLeft>0)inspect=x>=briefLeft;
+                Input(delta>0?"Down":"Up");return;
+            }
             bool left=width>=SplitAt && x<ListWidth;
             if(!Modal && writing==null && page>=2 && page<=4 && left)CurrentList.Detail=false;
             if(!Modal && writing==null && page==1 && width>=110)news=x>=width-Math.Min(width/3,34)-2;
@@ -78,6 +91,7 @@
             else Done=true;
         }
         void Go(int target){
+            brief=null;
             if(target==9){EnterTavern();return;}
             if(page==9){
                 tavern.Idle();sound.Stop();page=1;
@@ -97,7 +111,11 @@
                 }
                 return;
             }
-            if(album!=null){if(!album.Key(k))album=null;return;}
+            if(album!=null || moves!=null){
+                if(album!=null){if(!album.Key(k))album=null;}else MoveKey(k);
+                if(k=="S")SaveFavorites();
+                return;
+            }
             if(k=="Ctrl+C")k=Modal || writing!=null?"Esc":"Q";
             if(document!=""){
                 if(k=="Esc" || k=="Enter" || k=="Q" || k=="?" || k=="F1")document="";
@@ -137,10 +155,12 @@
             }
             if(k=="U" && page!=8){Go(8);return;}
             if(k=="V" || k=="W"){
-                album=new Office(c.Root,Path.Combine(c.Home,"employees"),"team",k=="W");return;
+                album=new Office(c.Root,Path.Combine(c.Home,"employees"),"team",k=="W",c,savedMoves);return;
             }
             if(height<14 || width<38)return;
             if(page==5 || page==6){InboxKey(k);return;}
+            if(page==1 && brief!=null && k!="N" && k!="S"){BriefKey(k);return;}
+            if(page==1 && k=="D"){OpenBrief();return;}
             if(k=="Esc"){
                 if(page==1){Leave();return;}
                 if(page>=2 && page<=4 && CurrentList.Detail){CurrentList.Detail=false;return;}
@@ -154,6 +174,11 @@
             if(k=="N"){
                 var active=page==1 && !news?c.Staff.ElementAtOrDefault(seat):null;
                 NewTask(active!=null?active.Id:page==2?people.Id:0);return;
+            }
+            if((page==1 || page==2) && (k=="I" || k=="F" || k=="K")){
+                var selected=page==1?c.Staff.ElementAtOrDefault(seat):c.Get(people.Id);
+                if(selected==null){if(k=="F"){Handle("V","");Handle("F","");}else Toast(L.T("请先招聘一位员工。"));return;}
+                PickMove(selected.Id,k);return;
             }
             if(page==1 && k=="R"){EnterTavern();return;}
             if(page==1)OfficeKey(k);
@@ -181,8 +206,9 @@
                 b.Hot(0,rows/2,cols,1,()=>Input("Q"));return b;
             }
             if(menu!=null)return menu.Draw(cols,rows,k=>Input(k));
+            if(moves!=null)return MoveView();
             if(album!=null){
-                if(!album.IsAlbum)album.Tick();
+                album.Tick(tick);
                 return album.RenderView(cols,rows,k=>Input(k),More);
             }
             top=height>=25?4:2;end=height-(height>=25?3:2);
@@ -191,6 +217,7 @@
             else if(question!="")Confirmation();
             else if(browser!=null)ShowBrowser();
             else if(form!=null)ShowForm();
+            else if(page==1 && brief!=null)BriefPage();
             else if(page==1)OfficePage();
             else if(page<=4)ListPage();
             else if(page<=6)InboxPage();
@@ -289,6 +316,10 @@
                 L.T("方向键选中，Enter 打开。窄屏用 Tab 切换列表与详情。PgUp / PgDn 翻页，Home / End 到头尾。\n")+
                 L.Pick("点击 COCO 导航，点击底栏或更多操作。点模型名或按 L 切换模型，F5 刷新，M 手填 ID。\n",
                        "Click COCO to navigate. Use the bottom bar or More. Click a model or press L to switch, F5 to refresh, M for an ID.\n")+
+                L.Pick("F 动作库    I 关怀    K 双人工位    O 打开飞来的消息    D 工作简报\n","F Moves    I Care    K Duo    O Open delivery    D Brief\n")+
+                L.Pick("联动 Tab 换搭档，Enter 在本机玩。C 聊天，M 邮件，F2 发起。动作库 S 收藏。V 后按 T 连播。\n",
+                       "Duo · Tab to change partner, Enter to play locally. C chat, M mail, F2 to start. S to save a move. V then T for the reel.\n")+
+                L.Pick("简报 R 调研、T 验证，派工前按 F2 确认。任务页 F 筛选、O 上游、] 下游、T 验收开发交付。\n","Brief R assessment / T checks, F2 confirms. Tasks F filter, O upstream, ] downstream, T verify delivery.\n")+
                 L.T("P 暂停或继续派工    Z 停止当前轮    V 动作演示    W 工位照    Q 退出工作台\n\n")+
                 L.T("◆ 办公室与员工\nH 招聘    E 编辑档案    G 任命与授权    B 设计组织    X 解雇    C 聊天    M 邮件\n")+
                 L.T("办公室用方向键选座，Tab 切换公司动态。员工页可按 Enter 编辑在职员工。\n\n")+

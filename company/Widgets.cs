@@ -88,7 +88,7 @@
         public static int State(string value){
             switch(value){
                 case "待老板":case "待上级":case "待交接":case "可更新":return Accent;
-                case "失败":case "中断":case "前置终止":case "否决":return Danger;
+                case "失败":case "中断":case "前置终止":case "前置受阻":case "否决":return Danger;
                 case "完成":case "已是最新":return Success;
                 case "执行中":case "审批中":return Bright;
                 default:return Hint;
