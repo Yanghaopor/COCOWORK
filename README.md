@@ -9,6 +9,10 @@
   <img src="COCO-Desks.gif" alt="终端办公室里，员工隔桌传纸飞机、陪猫玩、让信鸽送邮件">
 </picture>
 
+[观看无对白动画短片《纸飞机》 / Paper Flight · 40s](COCO-40s.mp4) · 1080p60
+
+配乐选自 congusbongus 的 [Raspberry Jam](https://nullrights.com/track/r7odobnusm)（CC0），为短片重新剪辑。
+
 [工位互动与程序拟声 · 44 秒](COCO-Office.mp4) · [16 个原型全动作连播 · 84 秒](COCO-Live-16.mp4) · [同事聊天](COCO-Chat.png)
 
 ## English quick start
